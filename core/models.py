@@ -9,6 +9,8 @@ ingest pipeline.
 """
 
 from django.conf import settings
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.utils import timezone
 
@@ -137,3 +139,67 @@ class MultilingualNameMixin(models.Model):
 
     def __str__(self) -> str:
         return self.display_name
+
+
+class ContentTranslation(models.Model):
+    """
+    Machine-translated text for a model field, in a language beyond the
+    three (Afaan Oromoo/Amharic/English) that are first-class DB columns on
+    Site/Facility/Category/FacilityType.
+
+    Generic (content_type + object_id) rather than yet more per-model
+    columns, since "many global languages" means the set of target
+    languages is expected to grow -- adding a language here is a data
+    change (run `translate_content`), not a schema migration.
+    """
+
+    content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
+    object_id = models.PositiveIntegerField()
+    content_object = GenericForeignKey("content_type", "object_id")
+
+    field = models.CharField(max_length=50, help_text="Base field name, e.g. 'name' or 'description'.")
+    lang_code = models.CharField(max_length=10)
+    text = models.TextField(blank=True)
+    source_lang = models.CharField(max_length=10, help_text="Language the text was machine-translated from.")
+    is_machine_translated = models.BooleanField(default=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["content_type", "object_id", "field", "lang_code"], name="unique_translation_per_field_lang"
+            )
+        ]
+        indexes = [models.Index(fields=["content_type", "object_id", "field"])]
+
+    def __str__(self) -> str:
+        return f"{self.content_type}#{self.object_id}.{self.field} [{self.lang_code}]"
+
+
+class UIString(models.Model):
+    """
+    A chrome/UI text string (nav labels, buttons, headings) with per-language
+    overrides. Deliberately not Django's gettext .po/.mo pipeline: that
+    needs the `gettext`/`msgfmt` binaries, which aren't available on every
+    deployment target (this dev machine included), and content already
+    lives in the database rather than source-tree files for everything
+    else in this project -- keeping UI strings there too means one
+    translation mechanism, one `translate_content` command, for both.
+    """
+
+    key = models.SlugField(max_length=100, unique=True, help_text="e.g. 'nav.explore', 'site.nearby_facilities'")
+    text_en = models.CharField(max_length=500)
+    translations = models.JSONField(default=dict, blank=True, help_text="{'fr': '...', 'ar': '...', ...}")
+
+    class Meta:
+        ordering = ["key"]
+
+    def __str__(self) -> str:
+        return self.key
+
+    def get(self, lang_code: str) -> str:
+        if lang_code == "en":
+            return self.text_en
+        return self.translations.get(lang_code) or self.text_en

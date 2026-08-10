@@ -1,0 +1,18 @@
+{% extends "portal_base.html" %}
+{% load i18n_content_tags dict_extras %}
+{% block title %}{% t "woreda.list_title" CONTENT_LANG %} · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="container" style="padding:1.5rem 1rem;">
+  <h1>{% t "woreda.list_title" CONTENT_LANG %}</h1>
+  <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:0.9rem; margin-top:1rem;">
+    {% for w in woredas %}
+    <a href="{% url 'portal:woreda_detail' w.pcode %}?lang={{ CONTENT_LANG }}" class="card" style="padding:1rem; text-decoration:none; color:inherit;">
+      <div style="font-weight:600;">{{ w.name_en }}</div>
+      <div style="color:var(--muted); font-size:0.85rem; margin-top:0.3rem;">
+        {{ counts|get_item:w.pk }} {% t "woreda.sites_count" CONTENT_LANG %}
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

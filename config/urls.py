@@ -9,6 +9,7 @@ from django.urls import include, path
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("manage/", include("ingest.urls")),
+    path("", include("portal.urls")),
 ]
 
 if settings.DEBUG:
