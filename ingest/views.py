@@ -10,10 +10,10 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from geodata.models import AdminBoundary, Layer
-from tourism.models import Facility, Site
+from tourism.models import Facility, Site, SiteImage
 
 from . import services
-from .forms import SRID_CHOICES, CRSForm, FacilityQuickForm, FieldMappingForm, SiteQuickForm, UploadForm
+from .forms import SRID_CHOICES, CRSForm, FacilityQuickForm, FieldMappingForm, SitePhotoUploadForm, SiteQuickForm, UploadForm
 from .models import BatchStatus, UploadBatch
 
 
@@ -28,6 +28,29 @@ def dashboard(request):
         "layers_total": Layer.objects.count(),
     }
     return render(request, "ingest/dashboard.html", {"recent_batches": recent_batches, "stats": stats})
+
+
+@staff_member_required
+def qa_queue(request):
+    sites_missing_geom = Site.objects.filter(geom__isnull=True).order_by("name_en", "name_om")
+    sites_unverified = Site.objects.filter(geom__isnull=False, verification_status="unverified")
+    flagged = Site.objects.exclude(data_issues="")
+    site_dupes = services.find_nearby_pairs(Site)
+    facility_dupes = services.find_nearby_pairs(Facility)
+    no_photo = Site.objects.filter(geom__isnull=False, status="published", images__isnull=True)
+
+    return render(
+        request,
+        "ingest/qa_queue.html",
+        {
+            "sites_missing_geom": sites_missing_geom,
+            "sites_unverified": sites_unverified,
+            "flagged": flagged,
+            "site_dupes": site_dupes,
+            "facility_dupes": facility_dupes,
+            "no_photo": no_photo,
+        },
+    )
 
 
 @staff_member_required
@@ -262,10 +285,57 @@ def site_edit(request, pk):
             obj.updated_by = request.user
             obj.save()
             messages.success(request, f'Updated site "{obj.display_name}".')
-            return redirect("ingest:map_editor")
+            return redirect("ingest:site_edit", pk=obj.pk)
     else:
         form = SiteQuickForm(instance=site)
-    return render(request, "ingest/site_form.html", {"form": form, "is_new": False, "obj": site})
+    return render(
+        request,
+        "ingest/site_form.html",
+        {
+            "form": form,
+            "is_new": False,
+            "obj": site,
+            "photo_form": SitePhotoUploadForm(),
+            "images": site.images.all(),
+        },
+    )
+
+
+@staff_member_required
+def site_photo_upload(request, pk):
+    site = get_object_or_404(Site, pk=pk)
+    if request.method == "POST":
+        form = SitePhotoUploadForm(request.POST, request.FILES)
+        files = request.FILES.getlist("photos")
+        if files:
+            credit = form.data.get("credit", "")
+            has_primary = site.images.filter(is_primary=True).exists()
+            for i, f in enumerate(files):
+                SiteImage.objects.create(
+                    site=site, image=f, credit=credit, is_primary=(not has_primary and i == 0)
+                )
+            messages.success(request, f"Uploaded {len(files)} photo(s).")
+        else:
+            messages.warning(request, "No files were selected.")
+    return redirect("ingest:site_edit", pk=pk)
+
+
+@staff_member_required
+@require_POST
+def site_photo_delete(request, pk, image_id):
+    image = get_object_or_404(SiteImage, pk=image_id, site_id=pk)
+    image.delete()
+    messages.success(request, "Photo removed.")
+    return redirect("ingest:site_edit", pk=pk)
+
+
+@staff_member_required
+@require_POST
+def site_photo_set_primary(request, pk, image_id):
+    site = get_object_or_404(Site, pk=pk)
+    site.images.update(is_primary=False)
+    site.images.filter(pk=image_id).update(is_primary=True)
+    return redirect("ingest:site_edit", pk=pk)
 
 
 @staff_member_required

@@ -11,6 +11,7 @@
   <form method="post">
     {% csrf_token %}
     {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+    {% if not is_new and not obj.geom %}<p class="badge warn">No coordinates yet — click the map above to set this site's location.</p>{% endif %}
     <div class="row">
       <p>{{ form.latitude.errors }}<label>{{ form.latitude.label }}</label>{{ form.latitude }}</p>
       <p>{{ form.longitude.errors }}<label>{{ form.longitude.label }}</label>{{ form.longitude }}</p>
@@ -53,6 +54,36 @@
     </p>
   </form>
 </div>
+
+{% if not is_new %}
+<div class="card">
+  <h2 style="margin-top:0">Photos</h2>
+  {% if images %}
+  <div class="grid">
+    {% for img in images %}
+    <div class="card" style="padding:0.5rem;">
+      <img src="{{ img.image.url }}" alt="{{ img.caption }}" style="width:100%; height:120px; object-fit:cover; border-radius:6px;">
+      <p style="margin:0.4rem 0 0; font-size:0.8rem;">
+        {% if img.is_primary %}<span class="badge ok">primary</span>{% else %}
+        <form method="post" action="{% url 'ingest:site_photo_set_primary' obj.pk img.pk %}" style="display:inline">{% csrf_token %}<button class="btn secondary" style="padding:0.15rem 0.5rem; font-size:0.72rem;" type="submit">Make primary</button></form>
+        {% endif %}
+        <form method="post" action="{% url 'ingest:site_photo_delete' obj.pk img.pk %}" style="display:inline" onsubmit="return confirm('Remove this photo?');">{% csrf_token %}<button class="btn danger" style="padding:0.15rem 0.5rem; font-size:0.72rem;" type="submit">Delete</button></form>
+      </p>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="help">No photos yet.</p>
+  {% endif %}
+
+  <form method="post" enctype="multipart/form-data" action="{% url 'ingest:site_photo_upload' obj.pk %}" style="margin-top:1rem">
+    {% csrf_token %}
+    <p><label>{{ photo_form.photos.label }}</label>{{ photo_form.photos }}</p>
+    <p><label>{{ photo_form.credit.label }}</label>{{ photo_form.credit }}<div class="help">{{ photo_form.credit.help_text }}</div></p>
+    <p><button class="btn" type="submit">Upload</button></p>
+  </form>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}

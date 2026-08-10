@@ -14,7 +14,8 @@
 <div class="card">
   <h2 style="margin-top:0">Get data in</h2>
   <p><a class="btn" href="{% url 'ingest:upload' %}">Upload a file</a>
-     &nbsp; <a class="btn secondary" href="{% url 'ingest:map_editor' %}">Add / edit on the map</a></p>
+     &nbsp; <a class="btn secondary" href="{% url 'ingest:map_editor' %}">Add / edit on the map</a>
+     &nbsp; <a class="btn secondary" href="{% url 'ingest:qa_queue' %}">QA queue</a></p>
   <p class="help">Upload accepts a zipped Shapefile, GeoJSON, KML, GPX, CSV, or XLSX. The map editor lets you click to place a
      new site or facility, or drag an existing marker to correct its location -- no file needed.</p>
 </div>

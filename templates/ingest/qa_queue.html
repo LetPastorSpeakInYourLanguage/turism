@@ -1,0 +1,94 @@
+{% extends "manage_base.html" %}
+{% block title %}QA queue{% endblock %}
+{% block content %}
+<h1>QA queue</h1>
+
+<div class="card">
+  <h2 style="margin-top:0">Sites with no coordinates ({{ sites_missing_geom|length }})</h2>
+  <p class="help">These are the proposal's Table 2 worklist entries not yet surveyed. Click a name to give it a location on the map.</p>
+  {% if sites_missing_geom %}
+  <table>
+    <tr><th>Name</th><th>Woreda</th><th>Kebele</th><th></th></tr>
+    {% for s in sites_missing_geom %}
+    <tr>
+      <td>{{ s.display_name }}</td>
+      <td>{{ s.woreda|default:s.woreda_label_raw }}</td>
+      <td>{{ s.kebele_ganda|default:"—" }}</td>
+      <td><a class="btn secondary" href="{% url 'ingest:site_edit' s.pk %}">Set location</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="help">None — every site has coordinates.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Flagged records ({{ flagged|length }})</h2>
+  <p class="help">Records with a known data-quality note (e.g. issues transcribed from the source table).</p>
+  {% if flagged %}
+  <table>
+    <tr><th>Name</th><th>Issue</th><th></th></tr>
+    {% for s in flagged %}
+    <tr><td>{{ s.display_name }}</td><td class="help">{{ s.data_issues }}</td><td><a href="{% url 'ingest:site_edit' s.pk %}">Review</a></td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="help">None.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Possible duplicate sites ({{ site_dupes|length }})</h2>
+  <p class="help">Sites within 50m of each other — often the same place entered twice.</p>
+  {% if site_dupes %}
+  <table>
+    <tr><th>Site A</th><th>Site B</th><th>Distance</th><th></th></tr>
+    {% for a, b, dist in site_dupes %}
+    <tr>
+      <td><a href="{% url 'ingest:site_edit' a.pk %}">{{ a.display_name }}</a></td>
+      <td><a href="{% url 'ingest:site_edit' b.pk %}">{{ b.display_name }}</a></td>
+      <td>{{ dist|floatformat:1 }} m</td>
+      <td class="help">Review both, then delete or edit one via the admin.</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="help">None found.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Possible duplicate facilities ({{ facility_dupes|length }})</h2>
+  {% if facility_dupes %}
+  <table>
+    <tr><th>Facility A</th><th>Facility B</th><th>Distance</th></tr>
+    {% for a, b, dist in facility_dupes %}
+    <tr>
+      <td><a href="{% url 'ingest:facility_edit' a.pk %}">{{ a.display_name }}</a></td>
+      <td><a href="{% url 'ingest:facility_edit' b.pk %}">{{ b.display_name }}</a></td>
+      <td>{{ dist|floatformat:1 }} m</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="help">None found.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Unverified sites with coordinates ({{ sites_unverified|length }})</h2>
+  {% if sites_unverified %}
+  <table>
+    <tr><th>Name</th><th></th></tr>
+    {% for s in sites_unverified %}
+    <tr><td>{{ s.display_name }}</td><td><a href="{% url 'ingest:site_edit' s.pk %}">Review</a></td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="help">None.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Published sites with no photos ({{ no_photo|length }})</h2>
+  {% if no_photo %}
+  <table>
+    <tr><th>Name</th><th></th></tr>
+    {% for s in no_photo %}
+    <tr><td>{{ s.display_name }}</td><td><a href="{% url 'ingest:site_edit' s.pk %}">Add photos</a></td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="help">None.</p>{% endif %}
+</div>
+{% endblock %}

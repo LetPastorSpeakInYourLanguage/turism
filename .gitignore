@@ -26,4 +26,6 @@ data/reference/**/*.jpeg
 data/reference/**/*.png
 data/reference/**/*.eps
 data/reference/**/*.sbx
+data/reference/**/*.wdp
+data/reference/extracted_photos/
 data/downloads/

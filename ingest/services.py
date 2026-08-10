@@ -305,6 +305,33 @@ def validate_batch(batch) -> None:
     batch.save(update_fields=["report"])
 
 
+def find_nearby_pairs(model, distance_m: int = DUPLICATE_DISTANCE_M):
+    """
+    Self-join proximity scan for the QA queue: pairs of existing records of
+    the same model within `distance_m` of each other, most likely the same
+    real-world place entered twice (e.g. the Batu Fuel/Police station rows
+    that share identical coordinates in the source data).
+    """
+    from django.contrib.gis.db.models.functions import Distance
+
+    seen = set()
+    pairs = []
+    qs = model.objects.filter(geom__isnull=False).order_by("pk")
+    for obj in qs:
+        nearby = (
+            model.objects.filter(geom__distance_lte=(obj.geom, distance_m))
+            .exclude(pk=obj.pk)
+            .annotate(dist=Distance("geom", obj.geom))
+        )
+        for other in nearby:
+            key = tuple(sorted((obj.pk, other.pk)))
+            if key in seen:
+                continue
+            seen.add(key)
+            pairs.append((obj, other, other.dist.m))
+    return pairs
+
+
 def _try_repair(geom):
     """
     buffer(0) is the standard GEOS trick for fixing minor topology defects

@@ -6,6 +6,29 @@ from tourism.models import Category, DataSource, Facility, FacilityType, Site
 
 from .models import ImportTarget
 
+
+class MultipleFileInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleFileField(forms.FileField):
+    """Standard Django pattern for a <input type=file multiple> that yields a list of files."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("widget", MultipleFileInput())
+        super().__init__(*args, **kwargs)
+
+    def clean(self, data, initial=None):
+        single = super().clean
+        if isinstance(data, (list, tuple)):
+            return [single(d, initial) for d in data]
+        return single(data, initial)
+
+
+class SitePhotoUploadForm(forms.Form):
+    photos = MultipleFileField(required=False, label="Add photos")
+    credit = forms.CharField(required=False, help_text="Photographer/source credit applied to all uploaded photos.")
+
 EXTENSION_FORMAT_MAP = {
     "zip": "shp_zip",
     "geojson": "geojson",
