@@ -29,3 +29,4 @@ data/reference/**/*.sbx
 data/reference/**/*.wdp
 data/reference/extracted_photos/
 data/downloads/
+backups/
