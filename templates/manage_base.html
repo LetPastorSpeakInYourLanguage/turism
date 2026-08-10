@@ -1,0 +1,78 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Manage{% endblock %} · {{ SITE_NAME }}</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  :root { --blue:#2563eb; --gray-50:#f8fafc; --gray-100:#f1f5f9; --gray-200:#e2e8f0; --gray-500:#64748b; --gray-700:#334155; --gray-900:#0f172a; --red:#dc2626; --green:#16a34a; --amber:#d97706; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; color:var(--gray-900); background:var(--gray-50); }
+  header.topbar { background:var(--gray-900); color:#fff; padding:0.75rem 1.25rem; display:flex; align-items:center; gap:1.5rem; flex-wrap:wrap; }
+  header.topbar a { color:#fff; text-decoration:none; font-size:0.92rem; opacity:0.85; }
+  header.topbar a:hover { opacity:1; text-decoration:underline; }
+  header.topbar .brand { font-weight:700; opacity:1; font-size:1rem; }
+  main { max-width:1100px; margin:0 auto; padding:1.5rem 1.25rem 3rem; }
+  main.wide { max-width:none; padding:0; }
+  h1 { font-size:1.4rem; margin:0 0 1rem; }
+  h2 { font-size:1.1rem; margin:1.5rem 0 0.5rem; }
+  .card { background:#fff; border:1px solid var(--gray-200); border-radius:10px; padding:1.25rem; margin-bottom:1rem; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px,1fr)); gap:0.75rem; }
+  .stat { background:#fff; border:1px solid var(--gray-200); border-radius:10px; padding:1rem; }
+  .stat .n { font-size:1.6rem; font-weight:700; }
+  .stat .l { color:var(--gray-500); font-size:0.82rem; }
+  table { width:100%; border-collapse:collapse; font-size:0.88rem; }
+  th, td { text-align:left; padding:0.5rem 0.6rem; border-bottom:1px solid var(--gray-200); vertical-align:top; }
+  th { color:var(--gray-500); font-weight:600; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.02em; }
+  .btn { display:inline-block; background:var(--blue); color:#fff; border:none; padding:0.55rem 1rem; border-radius:7px; font-size:0.88rem; cursor:pointer; text-decoration:none; }
+  .btn.secondary { background:var(--gray-100); color:var(--gray-900); border:1px solid var(--gray-200); }
+  .btn.danger { background:var(--red); }
+  form p { margin: 0.6rem 0; }
+  label { display:block; font-size:0.82rem; font-weight:600; color:var(--gray-700); margin-bottom:0.2rem; }
+  input[type=text], input[type=number], input[type=email], input[type=password], input[type=file], select, textarea {
+    width:100%; padding:0.5rem 0.6rem; border:1px solid var(--gray-200); border-radius:6px; font-size:0.9rem; font-family:inherit;
+  }
+  textarea { min-height:5em; }
+  .badge { display:inline-block; padding:0.15rem 0.5rem; border-radius:99px; font-size:0.74rem; font-weight:600; }
+  .badge.ok { background:#dcfce7; color:#166534; }
+  .badge.bad { background:#fee2e2; color:#991b1b; }
+  .badge.warn { background:#fef3c7; color:#92400e; }
+  .badge.muted { background:var(--gray-100); color:var(--gray-500); }
+  .errorlist { color:var(--red); font-size:0.82rem; list-style:none; padding:0; margin:0.2rem 0; }
+  .messages { list-style:none; padding:0; margin:0 0 1rem; }
+  .messages li { padding:0.6rem 0.9rem; border-radius:8px; margin-bottom:0.4rem; font-size:0.88rem; }
+  .messages .success { background:#dcfce7; color:#166534; }
+  .messages .error { background:#fee2e2; color:#991b1b; }
+  .messages .warning { background:#fef3c7; color:#92400e; }
+  .help { color:var(--gray-500); font-size:0.78rem; margin-top:0.15rem; }
+  .row { display:flex; gap:1rem; flex-wrap:wrap; }
+  .row > * { flex:1; min-width:220px; }
+  #map { height: 70vh; width:100%; }
+  .steps { display:flex; gap:0.4rem; margin-bottom:1rem; font-size:0.82rem; }
+  .steps span { padding:0.25rem 0.6rem; border-radius:6px; background:var(--gray-100); color:var(--gray-500); }
+  .steps span.active { background:var(--blue); color:#fff; }
+</style>
+{% block extra_head %}{% endblock %}
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">{{ SITE_NAME }} · manage</span>
+  <a href="{% url 'ingest:dashboard' %}">Dashboard</a>
+  <a href="{% url 'ingest:upload' %}">Upload data</a>
+  <a href="{% url 'ingest:batch_list' %}">Import batches</a>
+  <a href="{% url 'ingest:map_editor' %}">Map editor</a>
+  <a href="/admin/">Admin</a>
+</header>
+<main class="{% block main_class %}{% endblock %}">
+  {% if messages %}
+  <ul class="messages">
+    {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+{% block extra_scripts %}{% endblock %}
+</body>
+</html>

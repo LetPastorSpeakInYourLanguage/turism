@@ -1,0 +1,40 @@
+{% extends "manage_base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Data management dashboard</h1>
+
+<div class="grid">
+  <div class="stat"><div class="n">{{ stats.sites_total }}</div><div class="l">Sites total</div></div>
+  <div class="stat"><div class="n">{{ stats.sites_with_geom }}</div><div class="l">Sites with coordinates</div></div>
+  <div class="stat"><div class="n">{{ stats.sites_published }}</div><div class="l">Sites published</div></div>
+  <div class="stat"><div class="n">{{ stats.facilities_total }}</div><div class="l">Facilities</div></div>
+  <div class="stat"><div class="n">{{ stats.layers_total }}</div><div class="l">Custom layers</div></div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Get data in</h2>
+  <p><a class="btn" href="{% url 'ingest:upload' %}">Upload a file</a>
+     &nbsp; <a class="btn secondary" href="{% url 'ingest:map_editor' %}">Add / edit on the map</a></p>
+  <p class="help">Upload accepts a zipped Shapefile, GeoJSON, KML, GPX, CSV, or XLSX. The map editor lets you click to place a
+     new site or facility, or drag an existing marker to correct its location -- no file needed.</p>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Recent import batches</h2>
+  {% if recent_batches %}
+  <table>
+    <tr><th>File</th><th>Target</th><th>Status</th><th>Uploaded</th></tr>
+    {% for b in recent_batches %}
+    <tr>
+      <td><a href="{% url 'ingest:batch_detail' b.pk %}">{{ b.original_name }}</a></td>
+      <td>{{ b.get_target_display }}</td>
+      <td><span class="badge {% if b.status == 'committed' %}ok{% elif b.status == 'failed' %}bad{% else %}warn{% endif %}">{{ b.get_status_display }}</span></td>
+      <td>{{ b.created_at|date:"Y-m-d H:i" }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="help">No imports yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,87 @@
+{% extends "manage_base.html" %}
+{% block title %}Map editor{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<div style="padding:1rem 1.25rem 0;">
+  <h1 style="margin-bottom:0.4rem">Map editor</h1>
+  <p class="help">Click "Add site" or "Add facility", then click anywhere on the map to place it. Drag an existing
+    marker to correct its location — it saves automatically. Click a marker for details and a full edit link.</p>
+  <p>
+    <button class="btn" id="arm-site" type="button">+ Add site</button>
+    <button class="btn secondary" id="arm-facility" type="button">+ Add facility</button>
+    <span id="arm-status" class="badge muted" style="display:none">Click the map to place it…</span>
+  </p>
+</div>
+<div id="map"></div>
+{% csrf_token %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function getCookie(name) {
+  const v = document.cookie.match('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)');
+  return v ? v.pop() : '';
+}
+const csrftoken = getCookie('csrftoken');
+
+const map = L.map('map').setView([8.3, 39.0], 9);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors', maxZoom: 19
+}).addTo(map);
+
+let armed = null; // 'site' | 'facility' | null
+const armStatus = document.getElementById('arm-status');
+document.getElementById('arm-site').onclick = () => arm('site');
+document.getElementById('arm-facility').onclick = () => arm('facility');
+function arm(kind) {
+  armed = kind;
+  armStatus.style.display = 'inline-block';
+  armStatus.textContent = `Click the map to place the new ${kind}…`;
+}
+map.on('click', e => {
+  if (!armed) return;
+  const url = armed === 'site' ? "{% url 'ingest:site_create' %}" : "{% url 'ingest:facility_create' %}";
+  window.location = `${url}?lat=${e.latlng.lat.toFixed(6)}&lng=${e.latlng.lng.toFixed(6)}`;
+});
+
+function loadLayer(url, moveUrlTemplate) {
+  fetch(url).then(r => r.json()).then(data => {
+    L.geoJSON(data, {
+      pointToLayer: (f, latlng) => L.circleMarker(latlng, {
+        radius: 8, color: f.properties.color || '#2563eb', weight: 2, fillOpacity: 0.8, draggable: false
+      }),
+      onEachFeature: (f, layer) => {
+        const p = f.properties;
+        const statusBadge = p.status === 'published' ? '<span class="badge ok">published</span>' : `<span class="badge muted">${p.status}</span>`;
+        layer.bindPopup(`<strong>${p.name}</strong><br>${p.category || p.type || ''} ${statusBadge}<br>
+          <a href="${p.edit_url}">Edit details</a><br><span class="help">Drag this marker to move it.</span>`);
+        // Leaflet's circleMarker doesn't support drag natively; convert to a draggable regular marker on demand.
+        layer.on('add', () => {});
+      }
+    }).addTo(map);
+    // Draggable relocation: build a parallel layer of invisible draggable markers.
+    data.features.forEach(f => {
+      const [lng, lat] = f.geometry.coordinates;
+      const dm = L.marker([lat, lng], {
+        draggable: true, opacity: 0.01, riseOnHover: true
+      }).addTo(map);
+      dm.on('dragend', () => {
+        const ll = dm.getLatLng();
+        const moveUrl = moveUrlTemplate.replace('0', f.properties.id);
+        fetch(moveUrl, {
+          method: 'POST',
+          headers: {'X-CSRFToken': csrftoken, 'Content-Type': 'application/x-www-form-urlencoded'},
+          body: `lat=${ll.lat}&lng=${ll.lng}`
+        }).then(r => r.json()).then(res => {
+          if (res.ok) { dm.bindPopup('Location updated.').openPopup(); }
+          else { alert('Could not update location: ' + (res.error || 'unknown error')); }
+        });
+      });
+    });
+  });
+}
+
+loadLayer("{% url 'ingest:sites_geojson' %}", "{% url 'ingest:site_move' 0 %}");
+loadLayer("{% url 'ingest:facilities_geojson' %}", "{% url 'ingest:facility_move' 0 %}");
+</script>
+{% endblock %}

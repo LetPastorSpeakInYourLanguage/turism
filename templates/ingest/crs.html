@@ -1,0 +1,26 @@
+{% extends "manage_base.html" %}
+{% block title %}Choose CRS{% endblock %}
+{% block content %}
+<div class="steps">
+  <span>Upload</span><span>Map fields</span><span class="active">CRS</span><span>Preview &amp; commit</span>
+</div>
+<h1>Coordinate reference system — {{ batch.original_name }}</h1>
+
+<div class="card">
+  {% if detected_srid %}
+    <p>Detected from the file itself (<code>.prj</code>/layer SRS): <strong>EPSG:{{ detected_srid }}</strong>.</p>
+  {% else %}
+    <p><span class="badge warn">No CRS in the file</span> — this file didn't include a <code>.prj</code> (exactly the
+       situation with the original GIS_OTC_sample_data shapefiles). Best guess from the coordinate values:
+       <strong>EPSG:{{ guessed_srid }}</strong>. Pick the correct one below — you'll see the result plotted on the
+       next page, so a wrong choice will be obvious before anything is saved.</p>
+  {% endif %}
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form.chosen_srid.errors }}
+    <p><label>{{ form.chosen_srid.label }}</label>{{ form.chosen_srid }}</p>
+    <p><button class="btn" type="submit">Reproject &amp; preview</button></p>
+  </form>
+</div>
+{% endblock %}

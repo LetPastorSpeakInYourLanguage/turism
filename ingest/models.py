@@ -115,3 +115,8 @@ class StagedFeature(models.Model):
     @property
     def is_valid(self) -> bool:
         return not self.validation_errors
+
+    @property
+    def preview_name(self) -> str:
+        p = self.mapped_properties or {}
+        return p.get("name_om") or p.get("name_en") or p.get("label") or "—"

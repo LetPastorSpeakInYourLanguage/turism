@@ -1,0 +1,38 @@
+{% extends "manage_base.html" %}
+{% load dict_extras %}
+{% block title %}Map fields{% endblock %}
+{% block content %}
+<div class="steps">
+  <span>Upload</span><span class="active">Map fields</span><span>CRS</span><span>Preview &amp; commit</span>
+</div>
+<h1>Map columns to fields — {{ batch.original_name }}</h1>
+<p class="help">{{ batch.report.row_count }} rows detected.
+  {% if form.is_tabular %}This is a tabular file: pick which column holds latitude and which holds longitude, then map any other columns you want kept.{% else %}This file already has geometry; map its attribute columns to fields (or leave as "ignore").{% endif %}
+</p>
+
+<div class="card">
+  <form method="post">
+    {% csrf_token %}
+    {% if form.is_tabular %}
+    <div class="row">
+      <p>{{ form.lat_column.errors }}<label>{{ form.lat_column.label }}</label>{{ form.lat_column }}</p>
+      <p>{{ form.lon_column.errors }}<label>{{ form.lon_column.label }}</label>{{ form.lon_column }}</p>
+    </div>
+    <hr>
+    {% endif %}
+    <table>
+      <tr><th>Source column</th><th>Sample values</th><th>Map to</th></tr>
+      {% for field in form %}
+      {% if field.name != "lat_column" and field.name != "lon_column" %}
+      <tr>
+        <td><code>{{ field.label }}</code></td>
+        <td class="help">{{ samples|get_item:field.label|join:" | " }}</td>
+        <td>{{ field }}</td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </table>
+    <p style="margin-top:1rem"><button class="btn" type="submit">Continue to CRS</button></p>
+  </form>
+</div>
+{% endblock %}
