@@ -152,7 +152,7 @@ class Site(TimeStampedModel, ProvenanceMixin, PublishableMixin, MultilingualName
         ordering = ["name_en", "name_om"]
         constraints = [
             models.CheckConstraint(
-                check=Q(geom__isnull=False) | ~Q(status="published"),
+                condition=Q(geom__isnull=False) | ~Q(status="published"),
                 name="site_published_requires_geom",
             )
         ]

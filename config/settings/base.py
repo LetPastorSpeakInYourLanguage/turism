@@ -135,6 +135,14 @@ DATABASES = {
 }
 DATABASES["default"]["ENGINE"] = "django.contrib.gis.db.backends.postgis"
 
+# PostGIS's own extension needs a superuser to CREATE EXTENSION, which the
+# app's DB role intentionally doesn't have -- so the test DB is cloned from
+# a template that already has postgis/pg_trgm/unaccent/pgrouting installed
+# (see README: "Running tests") rather than created from scratch per run.
+_test_template = env("TEST_DB_TEMPLATE", default="")
+if _test_template:
+    DATABASES["default"]["TEST"] = {"TEMPLATE": _test_template}
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
