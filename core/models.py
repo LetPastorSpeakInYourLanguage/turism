@@ -1,0 +1,139 @@
+"""
+Shared abstract base models used across geodata/tourism/ingest.
+
+These exist so that provenance (who collected this, from what source, how
+confident are we in the coordinates) and publish workflow (draft -> review ->
+published) are consistent everywhere data can enter the system, whether it
+was typed into the admin, dragged on the map editor, or committed by the
+ingest pipeline.
+"""
+
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+
+class TimeStampedModel(models.Model):
+    """created/updated timestamps + the user who last touched the record."""
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
+    class Meta:
+        abstract = True
+
+
+class VerificationStatus(models.TextChoices):
+    UNVERIFIED = "unverified", "Unverified"
+    DESK_VERIFIED = "desk_verified", "Desk-verified"
+    FIELD_VERIFIED = "field_verified", "Field-verified"
+
+
+class CoordinateConfidence(models.TextChoices):
+    UNKNOWN = "unknown", "Unknown"
+    APPROXIMATE = "approximate", "Approximate (placed from description/area)"
+    GPS = "gps", "GPS-surveyed"
+    SURVEY_GRADE = "survey_grade", "Survey-grade"
+
+
+class ProvenanceMixin(models.Model):
+    """
+    Where a record came from, and how much we trust its coordinates.
+
+    Every field-collected point in the sample data arrived without any
+    indication of how it was captured or how reliable it is — this is the
+    fix, applied going forward, and it's what the QA queue (Phase 3) reads
+    to prioritise what needs re-checking.
+    """
+
+    source = models.ForeignKey(
+        "tourism.DataSource",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    collected_by = models.CharField(max_length=200, blank=True)
+    collected_on = models.DateField(null=True, blank=True)
+    gps_accuracy_m = models.FloatField(
+        null=True, blank=True, help_text="Reported GPS accuracy in metres, if known."
+    )
+    verification_status = models.CharField(
+        max_length=20,
+        choices=VerificationStatus.choices,
+        default=VerificationStatus.UNVERIFIED,
+    )
+    coordinate_confidence = models.CharField(
+        max_length=20,
+        choices=CoordinateConfidence.choices,
+        default=CoordinateConfidence.UNKNOWN,
+    )
+    data_issues = models.TextField(
+        blank=True,
+        help_text="Free-text flag for known problems with this record (duplicate, "
+        "suspect coordinates, missing photo, etc). Surfaced in the QA queue.",
+    )
+
+    class Meta:
+        abstract = True
+
+
+class PublishStatus(models.TextChoices):
+    DRAFT = "draft", "Draft"
+    IN_REVIEW = "in_review", "In review"
+    PUBLISHED = "published", "Published"
+    ARCHIVED = "archived", "Archived"
+
+
+class PublishableMixin(models.Model):
+    status = models.CharField(
+        max_length=20, choices=PublishStatus.choices, default=PublishStatus.DRAFT
+    )
+    published_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        abstract = True
+
+    def publish(self):
+        self.status = PublishStatus.PUBLISHED
+        self.published_at = timezone.now()
+
+    @property
+    def is_published(self) -> bool:
+        return self.status == PublishStatus.PUBLISHED
+
+
+class MultilingualNameMixin(models.Model):
+    """
+    Afaan Oromo is the primary language of the collected data, Amharic and
+    English are added as they're translated. `display_name` falls back
+    English -> Afaan Oromo -> Amharic so the UI never shows a blank name.
+    """
+
+    name_om = models.CharField("Name (Afaan Oromoo)", max_length=255, blank=True)
+    name_am = models.CharField("Name (አማርኛ)", max_length=255, blank=True)
+    name_en = models.CharField("Name (English)", max_length=255, blank=True)
+
+    class Meta:
+        abstract = True
+
+    @property
+    def display_name(self) -> str:
+        return self.name_en or self.name_om or self.name_am or "(unnamed)"
+
+    def __str__(self) -> str:
+        return self.display_name

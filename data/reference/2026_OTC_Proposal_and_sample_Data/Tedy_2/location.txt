@@ -1,0 +1,3 @@
+Coordinate 
+Lat= 8.4043705
+Long=39.3907788
