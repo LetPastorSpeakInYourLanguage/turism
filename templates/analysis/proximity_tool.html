@@ -1,0 +1,67 @@
+{% extends "manage_base.html" %}
+{% block title %}Proximity tool{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<div style="padding:1rem 1.25rem 0;">
+  <h1 style="margin-bottom:0.4rem">Proximity / buffer analysis</h1>
+  <p class="help">Pick a site and a radius to see which facilities (and how many of each kind) fall within it.</p>
+  <div class="row" style="max-width:600px">
+    <p>
+      <label>Site</label>
+      <select id="site-select">
+        {% for s in sites %}<option value="{{ s.slug }}">{{ s.display_name }}</option>{% endfor %}
+      </select>
+    </p>
+    <p>
+      <label>Radius: <span id="radius-value">5</span> km</label>
+      <input type="range" id="radius" min="0.5" max="30" step="0.5" value="5" style="width:100%">
+    </p>
+  </div>
+  <div id="summary" class="grid" style="margin-bottom:1rem;"></div>
+</div>
+<div id="map" style="height:60vh;"></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const map = L.map('map').setView([8.3, 39.0], 9);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: '&copy; OpenStreetMap contributors', maxZoom: 19}).addTo(map);
+let circle = null, facLayer = L.layerGroup().addTo(map), siteMarker = null;
+
+function urlFor(slug) { return `/manage/analysis/proximity/${slug}/data/`; }
+
+function load() {
+  const slug = document.getElementById('site-select').value;
+  const radius = document.getElementById('radius').value;
+  document.getElementById('radius-value').textContent = radius;
+  if (!slug) return;
+
+  fetch(`${urlFor(slug)}?radius=${radius}`).then(r => r.json()).then(data => {
+    if (circle) map.removeLayer(circle);
+    if (siteMarker) map.removeLayer(siteMarker);
+    facLayer.clearLayers();
+
+    const center = [data.site.lat, data.site.lon];
+    circle = L.circle(center, {radius: data.radius_km * 1000, color: '#2563eb', fillOpacity: 0.08}).addTo(map);
+    siteMarker = L.marker(center).addTo(map).bindPopup(`<strong>${data.site.name}</strong>`);
+
+    L.geoJSON(data.facilities, {
+      pointToLayer: (f, latlng) => L.circleMarker(latlng, {radius: 6, color: f.properties.color, fillOpacity: 0.8}),
+      onEachFeature: (f, l) => l.bindPopup(`<strong>${f.properties.name}</strong><br>${f.properties.type} · ${f.properties.dist_m}m`)
+    }).addTo(facLayer);
+
+    map.fitBounds(circle.getBounds(), {padding: [20, 20]});
+
+    const summaryEl = document.getElementById('summary');
+    summaryEl.innerHTML = `<div class="stat"><div class="n">${data.count}</div><div class="l">Total facilities within ${data.radius_km}km</div></div>`;
+    for (const [group, n] of Object.entries(data.summary)) {
+      summaryEl.innerHTML += `<div class="stat"><div class="n">${n}</div><div class="l">${group}</div></div>`;
+    }
+  });
+}
+
+document.getElementById('site-select').addEventListener('change', load);
+document.getElementById('radius').addEventListener('input', load);
+if (document.getElementById('site-select').value) load();
+</script>
+{% endblock %}
