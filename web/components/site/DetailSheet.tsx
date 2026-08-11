@@ -60,8 +60,14 @@ export default function DetailSheet({
   /* -- sheet drag ------------------------------------------------------- */
   const onPointerDown = useCallback(
     (event: React.PointerEvent) => {
+      event.preventDefault();
       drag.current = { y: event.clientY, from: SNAP_POINTS[snap] };
-      event.currentTarget.setPointerCapture?.(event.pointerId);
+      try {
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      } catch {
+        // Losing capture only means a move that slides off the handle
+        // might not redirect back -- not fatal to the drag.
+      }
     },
     [snap],
   );

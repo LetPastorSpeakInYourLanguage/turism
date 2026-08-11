@@ -70,6 +70,10 @@ export default function MapCanvas({
 
   const dragState = useRef<{ x: number; y: number; ox: number; oy: number; moved: boolean } | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /* Two fingers down at once means a pinch, not a pan -- tracked separately
+     from `dragState` so the second pointer doesn't fight the first. */
+  const activePointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinchDist = useRef<number | null>(null);
 
   /* -- measure the container, and centre once we know its size ---------- */
   useEffect(() => {
@@ -91,25 +95,6 @@ export default function MapCanvas({
     setPan({ x: viewport.w / 2 - p.x * zoom, y: viewport.h / 2 - p.y * zoom });
   }, [viewport, basemap.bounds, proj, zoom]);
 
-  /* -- pan ---------------------------------------------------------------- */
-  const onPointerDown = useCallback((event: React.PointerEvent) => {
-    dragState.current = { x: event.clientX, y: event.clientY, ox: pan.x, oy: pan.y, moved: false };
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-  }, [pan]);
-
-  const onPointerMove = useCallback((event: React.PointerEvent) => {
-    const drag = dragState.current;
-    if (!drag) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD_PX) drag.moved = true;
-    setPan({ x: drag.ox + dx, y: drag.oy + dy });
-  }, []);
-
-  const onPointerUp = useCallback(() => {
-    dragState.current = null;
-  }, []);
-
   /* -- zoom, anchored so the given screen point doesn't jump ------------- */
   const zoomBy = useCallback(
     (factor: number, anchor?: { x: number; y: number }) => {
@@ -125,17 +110,87 @@ export default function MapCanvas({
     [viewport],
   );
 
-  const onWheel = useCallback(
-    (event: React.WheelEvent) => {
-      event.preventDefault();
+  /* -- pan and pinch -------------------------------------------------------
+     One finger (or the mouse) pans; a second finger down switches to pinch
+     -- tracked by how many pointers are currently active, since a pinch and
+     a pan are mutually exclusive gestures on the same surface. */
+  const onPointerDown = useCallback((event: React.PointerEvent) => {
+    event.preventDefault();
+    // Record the pointer before attempting capture: some browsers throw
+    // NotFoundError ("no active pointer with the given id") for a second
+    // finger landing in the same tick as the first, and with capture called
+    // first, that exception was silently dropping the whole finger -- the
+    // pinch state below never ran and the gesture died on the spot.
+    activePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Losing capture only means move events might not redirect back if
+      // this finger slides off the element -- not fatal to the gesture.
+    }
+
+    if (activePointers.current.size === 2) {
+      dragState.current = null;
+      const [a, b] = Array.from(activePointers.current.values());
+      pinchDist.current = Math.hypot(a.x - b.x, a.y - b.y);
+    } else if (activePointers.current.size === 1) {
+      dragState.current = { x: event.clientX, y: event.clientY, ox: pan.x, oy: pan.y, moved: false };
+    }
+  }, [pan]);
+
+  const onPointerMove = useCallback((event: React.PointerEvent) => {
+    if (!activePointers.current.has(event.pointerId)) return;
+    activePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (activePointers.current.size >= 2) {
+      const [a, b] = Array.from(activePointers.current.values());
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
       const rect = containerRef.current?.getBoundingClientRect();
       const anchor = rect
-        ? { x: event.clientX - rect.left, y: event.clientY - rect.top }
+        ? { x: (a.x + b.x) / 2 - rect.left, y: (a.y + b.y) / 2 - rect.top }
         : undefined;
-      zoomBy(event.deltaY < 0 ? 1.12 : 1 / 1.12, anchor);
-    },
-    [zoomBy],
-  );
+      if (pinchDist.current) zoomBy(dist / pinchDist.current, anchor);
+      pinchDist.current = dist;
+      return;
+    }
+
+    const drag = dragState.current;
+    if (!drag) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD_PX) drag.moved = true;
+    setPan({ x: drag.ox + dx, y: drag.oy + dy });
+  }, [zoomBy]);
+
+  const onPointerUp = useCallback((event: React.PointerEvent) => {
+    activePointers.current.delete(event.pointerId);
+    if (activePointers.current.size < 2) pinchDist.current = null;
+    if (activePointers.current.size === 1) {
+      // One finger remains after a pinch or a second tap lifts -- resume a
+      // plain pan from here instead of leaving the gesture dead.
+      const [[, p]] = activePointers.current;
+      dragState.current = { x: p.x, y: p.y, ox: pan.x, oy: pan.y, moved: false };
+    } else {
+      dragState.current = null;
+    }
+  }, [pan]);
+
+  /* React makes onWheel passive at the root listener it delegates to, so
+     preventDefault() inside a JSX onWheel handler is silently ignored --
+     the exact reason ctrl+wheel / trackpad pinch was zooming the whole
+     browser page instead of just the map. A manually attached, explicitly
+     non-passive listener is the only way to actually stop that. */
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const handler = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = el.getBoundingClientRect();
+      zoomBy(event.deltaY < 0 ? 1.12 : 1 / 1.12, { x: event.clientX - rect.left, y: event.clientY - rect.top });
+    };
+    el.addEventListener('wheel', handler, { passive: false });
+    return () => el.removeEventListener('wheel', handler);
+  }, [zoomBy]);
 
   /* -- pan a selected site into view, clear of whichever panel is open --- */
   useEffect(() => {
@@ -178,7 +233,6 @@ export default function MapCanvas({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        onWheel={onWheel}
         onClick={() => onPreview(null)}
       >
         <div

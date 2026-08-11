@@ -33,6 +33,10 @@ body {
   overflow: hidden;
   touch-action: none;
   cursor: grab;
+  /* Without this, a mouse-drag pan over the SVG labels/markers starts a
+     native text selection instead of panning. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 .plate-canvas:active {
   cursor: grabbing;
@@ -495,9 +499,17 @@ body {
 }
 .sheet-grab {
   flex: none;
-  padding: var(--space-2) 0 var(--space-1);
+  /* The pill itself stays slim; the hit area is a real touch target (~44px)
+     so a thumb reliably catches the drag instead of missing a 13px strip. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: var(--space-2) 0;
   cursor: grab;
   touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .sheet-grab span {
   display: block;
