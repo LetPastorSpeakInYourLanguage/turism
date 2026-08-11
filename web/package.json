@@ -1,0 +1,26 @@
+{
+  "name": "east-shewa-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tourist-facing app for the East Shewa tourism geoportal. Talks to the Django API at /api/v1.",
+  "scripts": {
+    "predev": "node scripts/sync-design-system.mjs",
+    "prebuild": "node scripts/sync-design-system.mjs",
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^15.4.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "typescript": "^5.8.0"
+  }
+}
