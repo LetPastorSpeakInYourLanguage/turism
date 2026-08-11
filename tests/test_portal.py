@@ -1,111 +1,54 @@
+"""
+The retired portal is now a redirect layer.
+
+What these tests protect is the thing the project cares most about: URLs
+that search engines already know must keep resolving. The view tests that
+used to live here moved to `test_api.py`, because the Next.js app is the
+only consumer of that data now.
+"""
+
 import pytest
-from django.urls import reverse
-
-from core.i18n_content import localized
 
 
 @pytest.mark.django_db
-def test_search_finds_site_by_exact_oromo_name(client, published_site):
-    resp = client.get(reverse("portal:sites_geojson"), {"q": "Cuqqaalaa"})
-    data = resp.json()
-    assert len(data["features"]) == 1
-    assert data["features"][0]["properties"]["slug"] == published_site.slug
+def test_old_explorer_redirects_permanently(client):
+    response = client.get("/")
+    assert response.status_code == 301
+    assert response["Location"] == "/en/"
 
 
 @pytest.mark.django_db
-def test_search_finds_site_by_alt_name_transliteration(client, published_site):
-    """Regression test: this is the exact case the plan called out -- 'Cuqqaalaa' and
-    'Chukala' are the same mountain, spelled differently, and both must resolve."""
-    resp = client.get(reverse("portal:sites_geojson"), {"q": "Chukala"})
-    data = resp.json()
-    assert len(data["features"]) == 1
-    assert data["features"][0]["properties"]["slug"] == published_site.slug
+def test_old_site_url_redirects_to_the_language_path(client, published_site):
+    response = client.get(f"/sites/{published_site.slug}/")
+    assert response.status_code == 301
+    assert response["Location"] == f"/en/sites/{published_site.slug}/"
 
 
 @pytest.mark.django_db
-def test_search_regression_only_on_selects_related_fields(client, published_site):
-    """Regression test for the FieldError caught during manual testing: combining
-    .only() with an already select_related() queryset raised
-    'Field Site.category cannot be both deferred and traversed using select_related'."""
-    resp = client.get(reverse("portal:sites_geojson"), {"q": "Chukala"})
-    assert resp.status_code == 200
-
-
-@pytest.mark.django_db
-def test_unpublished_site_not_returned_by_search(client, category, woreda):
-    from django.contrib.gis.geos import Point
-
-    from tourism.models import Site
-
-    Site.objects.create(name_om="Draft Site", category=category, woreda=woreda, geom=Point(38.9, 8.5, srid=4326), status="draft")
-    resp = client.get(reverse("portal:sites_geojson"), {"q": "Draft"})
-    assert resp.json()["features"] == []
-
-
-@pytest.mark.django_db
-def test_site_detail_page_renders_and_includes_description(client, published_site):
-    resp = client.get(reverse("portal:site_detail", args=[published_site.slug]))
-    assert resp.status_code == 200
-    assert published_site.description_om.encode() in resp.content
-
-
-@pytest.mark.django_db
-def test_site_detail_shows_nearby_facility_with_distance(client, published_site, nearby_facility):
-    resp = client.get(reverse("portal:site_detail", args=[published_site.slug]))
-    assert resp.status_code == 200
-    assert b"Test Fuel Station" in resp.content
-
-
-@pytest.mark.django_db
-def test_unpublished_site_returns_404(client, category, woreda):
-    from django.contrib.gis.geos import Point
-
-    from tourism.models import Site
-
-    site = Site.objects.create(
-        name_om="Hidden", category=category, woreda=woreda, geom=Point(38.9, 8.5, srid=4326), status="draft"
-    )
-    resp = client.get(reverse("portal:site_detail", args=[site.slug]))
-    assert resp.status_code == 404
-
-
-def test_localized_core_language_fallback_order(published_site):
-    # published_site has only name_om set -- every language should fall back to it
-    assert localized(published_site, "name", "en") == "Tulluu Cuqqaalaa"
-    assert localized(published_site, "name", "om") == "Tulluu Cuqqaalaa"
-    assert localized(published_site, "name", "am") == "Tulluu Cuqqaalaa"
-
-
-@pytest.mark.django_db
-def test_localized_extra_language_falls_back_when_no_translation_exists(published_site):
-    # No ContentTranslation row for 'fr' -- must fall back to English/Oromo source, not crash.
-    assert localized(published_site, "name", "fr") == "Tulluu Cuqqaalaa"
-
-
-@pytest.mark.django_db
-def test_localized_extra_language_uses_translation_when_present(published_site):
-    from django.contrib.contenttypes.models import ContentType
-
-    from core.models import ContentTranslation
-
-    ContentTranslation.objects.create(
-        content_type=ContentType.objects.get_for_model(published_site),
-        object_id=published_site.pk,
-        field="description",
-        lang_code="fr",
-        text="Une belle montagne.",
-        source_lang="om",
-    )
-    assert localized(published_site, "description", "fr") == "Une belle montagne."
-
-
-@pytest.mark.django_db
-def test_set_language_strips_stale_lang_query_param(client, published_site):
-    """Regression test: switching language while on a ?lang=xx URL must not have that
-    stale param win over the session value the switch just set."""
-    referer = f"/sites/{published_site.slug}/?lang=en"
-    resp = client.get(reverse("portal:set_language", args=["fr"]), HTTP_REFERER=f"http://testserver{referer}")
-    assert resp.status_code == 302
-    assert "lang=" not in resp.url
+def test_redirect_keeps_the_visitors_language(client, published_site):
     session = client.session
-    assert session["content_lang"] == "fr"
+    session["content_lang"] = "om"
+    session.save()
+
+    response = client.get(f"/sites/{published_site.slug}/")
+    assert response["Location"] == f"/om/sites/{published_site.slug}/"
+
+
+@pytest.mark.django_db
+def test_unknown_slug_still_404s(client):
+    """A crawler should not be bounced to a page that will also 404."""
+    assert client.get("/sites/not-a-real-place/").status_code == 404
+
+
+@pytest.mark.django_db
+def test_geojson_endpoints_redirect_to_the_api_keeping_filters(client):
+    response = client.get("/sites.geojson?category=cave&lang=om")
+    assert response.status_code == 301
+    assert response["Location"] == "/api/v1/sites/?category=cave&lang=om"
+
+
+@pytest.mark.django_db
+def test_download_urls_survive(client, published_site):
+    response = client.get(f"/sites/{published_site.slug}/download.gpx")
+    assert response.status_code == 301
+    assert response["Location"] == f"/api/v1/sites/{published_site.slug}/download.gpx"
