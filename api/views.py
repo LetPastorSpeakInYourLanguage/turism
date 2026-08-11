@@ -554,11 +554,13 @@ def me(request):
         {
             "authenticated": True,
             "username": request.user.username,
+            "email": request.user.email,
             "name": profile.name,
             "initials": profile.initials,
             "home_town": profile.home_town,
             "preferred_lang": profile.preferred_lang,
             "is_staff": request.user.is_staff,
+            "email_verified": profile.email_verified,
             "counts": profile.contribution_counts(),
         }
     )

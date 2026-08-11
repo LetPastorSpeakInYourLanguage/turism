@@ -326,3 +326,48 @@ def test_me_carries_profile_and_contribution_counts(client, visitor):
     assert data["authenticated"] is True
     assert data["name"] == "Marta Alemu"
     assert data["counts"] == {"photos": 0, "comments": 0, "suggestions": 0}
+
+
+# ---------------------------------------------------------------------------
+# Email verification
+# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+def test_register_sends_a_verification_email(client):
+    from django.core import mail
+
+    response = client.post(
+        "/api/v1/auth/register/",
+        {"email": "new@example.com", "password": "a-decent-password-99"},
+        content_type="application/json",
+    )
+    assert response.status_code == 201
+    assert response.json()["email_verified"] is False
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == ["new@example.com"]
+    assert "verify-email?token=" in mail.outbox[0].body
+
+
+@pytest.mark.django_db
+def test_verify_email_marks_the_profile_verified(client):
+    from accounts.tokens import make_verification_token
+
+    user = User.objects.create_user(username="tobeverified", email="verify@example.com", password="x9-tourist-pw")
+    assert user.profile.email_verified is False
+
+    token = make_verification_token(user)
+    response = client.post("/api/v1/auth/verify-email/", {"token": token}, content_type="application/json")
+    assert response.status_code == 200
+
+    user.profile.refresh_from_db()
+    assert user.profile.email_verified is True
+
+
+@pytest.mark.django_db
+def test_verify_email_rejects_a_bad_token(client):
+    response = client.post("/api/v1/auth/verify-email/", {"token": "not-a-real-token"}, content_type="application/json")
+    assert response.status_code == 400
+
+
+@pytest.mark.django_db
+def test_resend_verification_requires_sign_in(client):
+    assert client.post("/api/v1/auth/resend-verification/").status_code in (401, 403)

@@ -1,6 +1,9 @@
 'use client';
 
+import { useState } from 'react';
+
 import { Glyph } from '@/components/ui/Blueprint';
+import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { UI_GLYPHS } from '@/lib/icons';
 
@@ -8,6 +11,7 @@ import { UI_GLYPHS } from '@/lib/icons';
  *  form (name + sign out) is for the site-detail nav where there's room. */
 export default function AccountMenu({ lang, compact = false }: { lang: string; compact?: boolean }) {
   const { session, loading, openAuth, logout } = useAuth();
+  const [resent, setResent] = useState(false);
 
   if (loading) return null;
 
@@ -40,6 +44,21 @@ export default function AccountMenu({ lang, compact = false }: { lang: string; c
         </span>
         {session.name}
       </a>
+      {session.email_verified === false &&
+        (resent ? (
+          <span className="text-muted" style={{ fontSize: 12 }}>
+            Check your inbox
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ fontSize: 12 }}
+            onClick={() => api.resendVerification(lang).then(() => setResent(true))}
+          >
+            Verify email
+          </button>
+        ))}
       <button type="button" className="btn btn-ghost" onClick={() => logout()}>
         Sign out
       </button>

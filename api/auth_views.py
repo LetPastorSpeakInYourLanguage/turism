@@ -19,6 +19,7 @@ from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth import login as django_login
 from django.contrib.auth import logout as django_logout
 from django.contrib.auth.password_validation import validate_password
+from django.core import signing
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db import transaction
@@ -26,8 +27,12 @@ from django.middleware.csrf import get_token
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+
+from accounts.emails import send_verification_email
+from accounts.tokens import read_verification_token
+from core.i18n_content import DEFAULT_LANG, LANGUAGE_CODES
 
 User = get_user_model()
 
@@ -53,6 +58,7 @@ def _session_payload(user):
         "name": profile.name,
         "initials": profile.initials,
         "is_staff": user.is_staff,
+        "email_verified": profile.email_verified,
     }
 
 
@@ -97,6 +103,11 @@ def register(request):
         profile.save(update_fields=["display_name", "home_town"])
 
     django_login(request, user)
+
+    lang = request.data.get("lang")
+    lang = lang if lang in LANGUAGE_CODES else DEFAULT_LANG
+    send_verification_email(user, lang)
+
     return Response(_session_payload(user), status=status.HTTP_201_CREATED)
 
 
@@ -125,3 +136,48 @@ def login_view(request):
 def logout_view(request):
     django_logout(request)
     return Response({"authenticated": False})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def verify_email(request):
+    """
+    `POST /api/v1/auth/verify-email/` -- the link from the email lands on
+    the Next.js /verify-email page, which calls this with the token.
+
+    AllowAny on purpose: the token itself proves which account this is for
+    (it's signed, not guessable), so the visitor doesn't need an active
+    session on *this* browser to confirm an address they read on another
+    device.
+    """
+    token = request.data.get("token") or ""
+    try:
+        payload = read_verification_token(token)
+    except signing.SignatureExpired:
+        return Response({"detail": "That link has expired. Request a new one."}, status=400)
+    except signing.BadSignature:
+        return Response({"detail": "That link isn't valid."}, status=400)
+
+    user = User.objects.filter(pk=payload["uid"], email__iexact=payload["email"]).first()
+    if user is None:
+        # The account was deleted, or the email changed since the link was
+        # sent -- either way the token no longer points at anything real.
+        return Response({"detail": "That link isn't valid."}, status=400)
+
+    profile = user.profile
+    if not profile.email_verified:
+        profile.email_verified = True
+        profile.save(update_fields=["email_verified"])
+    return Response({"verified": True, "email": user.email})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def resend_verification(request):
+    profile = request.user.profile
+    if profile.email_verified:
+        return Response({"detail": "That address is already verified."}, status=400)
+    lang = request.data.get("lang")
+    lang = lang if lang in LANGUAGE_CODES else DEFAULT_LANG
+    send_verification_email(request.user, lang)
+    return Response({"sent": True})

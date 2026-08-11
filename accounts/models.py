@@ -36,6 +36,10 @@ class Profile(models.Model):
         max_length=10, choices=LANGUAGES, default=DEFAULT_LANG
     )
     bio = models.TextField(blank=True)
+    email_verified = models.BooleanField(
+        default=False,
+        help_text="Set when the contributor clicks the link from their verification email.",
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

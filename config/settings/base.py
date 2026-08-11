@@ -184,6 +184,24 @@ MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ---------------------------------------------------------------------------
+# Mail
+# ---------------------------------------------------------------------------
+# Console by default -- dev prints the message instead of sending it, no
+# credentials required. Set EMAIL_BACKEND (and the EMAIL_HOST_* pair) in
+# .env to actually send, e.g. for testing against a real SMTP account.
+EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
+EMAIL_HOST = env("EMAIL_HOST", default="smtp.gmail.com")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default=EMAIL_HOST_USER or "webmaster@localhost")
+
+# Where the Next.js app lives, for links inside emails that Django itself
+# doesn't render a page for (email verification, later password reset).
+SITE_ORIGIN = env("SITE_ORIGIN", default="http://localhost:3000")
+
+# ---------------------------------------------------------------------------
 # DRF
 # ---------------------------------------------------------------------------
 REST_FRAMEWORK = {

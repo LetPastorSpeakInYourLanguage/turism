@@ -53,6 +53,7 @@ export default function AuthModal({
               password,
               display_name: displayName.trim() || undefined,
               home_town: homeTown.trim() || undefined,
+              lang: document.documentElement.lang || undefined,
             });
       onAuthed(session);
     } catch (error) {

@@ -156,6 +156,7 @@ export interface Session {
   initials?: string;
   home_town?: string;
   is_staff?: boolean;
+  email_verified?: boolean;
   counts?: { photos: number; comments: number; suggestions: number };
 }
 

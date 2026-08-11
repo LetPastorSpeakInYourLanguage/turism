@@ -6,7 +6,8 @@ INSTALLED_APPS += ["debug_toolbar"]  # noqa: F405
 MIDDLEWARE = ["debug_toolbar.middleware.DebugToolbarMiddleware"] + MIDDLEWARE  # noqa: F405
 INTERNAL_IPS = ["127.0.0.1"]
 
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# EMAIL_BACKEND is env-driven from base.py (console unless overridden in
+# .env) so a real SMTP account can be tested locally without a code change.
 
 # In dev, Next.js and Django run on different ports (127.0.0.1:8000 here,
 # localhost:3000 there), proxied by next.config.mjs so the browser treats

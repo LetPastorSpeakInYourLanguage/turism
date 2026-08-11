@@ -128,10 +128,21 @@ export const api = {
   login: (email: string, password: string) =>
     send<Session>('/auth/login/', { email, password }),
 
-  register: (data: { email: string; password: string; display_name?: string; home_town?: string }) =>
-    send<Session>('/auth/register/', data),
+  register: (data: {
+    email: string;
+    password: string;
+    display_name?: string;
+    home_town?: string;
+    lang?: string;
+  }) => send<Session>('/auth/register/', data),
 
   logout: () => send<Session>('/auth/logout/', {}),
+
+  verifyEmail: (token: string) =>
+    send<{ verified: boolean; email: string }>('/auth/verify-email/', { token }),
+
+  resendVerification: (lang?: string) =>
+    send<{ sent: boolean }>('/auth/resend-verification/', { lang }),
 };
 
 export { ApiError };
