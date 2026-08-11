@@ -544,26 +544,40 @@ class SuggestionCreate(APIView):
 # ---------------------------------------------------------------------------
 # The signed-in user
 # ---------------------------------------------------------------------------
-@api_view(["GET"])
+def _me_payload(request, profile):
+    return {
+        "authenticated": True,
+        "username": request.user.username,
+        "email": request.user.email,
+        "name": profile.name,
+        "initials": profile.initials,
+        "home_town": profile.home_town,
+        "preferred_lang": profile.preferred_lang,
+        "is_staff": request.user.is_staff,
+        "email_verified": profile.email_verified,
+        "avatar": request.build_absolute_uri(profile.avatar.url) if profile.avatar else None,
+        "counts": profile.contribution_counts(),
+    }
+
+
+@api_view(["GET", "PATCH"])
 @permission_classes([AllowAny])
 def me(request):
     if not request.user.is_authenticated:
+        if request.method == "PATCH":
+            return Response(status=status.HTTP_401_UNAUTHORIZED)
         return Response({"authenticated": False})
+
     profile = request.user.profile
-    return Response(
-        {
-            "authenticated": True,
-            "username": request.user.username,
-            "email": request.user.email,
-            "name": profile.name,
-            "initials": profile.initials,
-            "home_town": profile.home_town,
-            "preferred_lang": profile.preferred_lang,
-            "is_staff": request.user.is_staff,
-            "email_verified": profile.email_verified,
-            "counts": profile.contribution_counts(),
-        }
-    )
+
+    if request.method == "PATCH":
+        if "display_name" in request.data:
+            profile.display_name = str(request.data.get("display_name") or "").strip()[:80]
+        if "home_town" in request.data:
+            profile.home_town = str(request.data.get("home_town") or "").strip()[:120]
+        profile.save(update_fields=["display_name", "home_town"])
+
+    return Response(_me_payload(request, profile))
 
 
 @api_view(["GET"])

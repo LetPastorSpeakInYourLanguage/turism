@@ -24,6 +24,8 @@ urlpatterns = [
     path("suggestions/", views.SuggestionCreate.as_view(), name="suggestions"),
     # -- session ------------------------------------------------------------
     path("me/", views.me, name="me"),
+    path("me/avatar/", auth_views.update_avatar, name="update_avatar"),
+    path("me/change-password/", auth_views.change_password, name="change_password"),
     path("me/contributions/", views.my_contributions, name="my_contributions"),
     path("auth/csrf/", auth_views.csrf, name="csrf"),
     path("auth/register/", auth_views.register, name="register"),

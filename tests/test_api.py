@@ -444,3 +444,68 @@ def test_confirm_password_reset_rejects_a_bad_token(client, visitor):
         content_type="application/json",
     )
     assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Account settings
+# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+def test_patch_me_updates_display_name_and_home_town(client, visitor):
+    client.force_login(visitor)
+    response = client.patch(
+        "/api/v1/me/",
+        {"display_name": "Marta A.", "home_town": "Bishoftu"},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    assert response.json()["name"] == "Marta A."
+    assert response.json()["home_town"] == "Bishoftu"
+
+    visitor.profile.refresh_from_db()
+    assert visitor.profile.display_name == "Marta A."
+
+
+@pytest.mark.django_db
+def test_patch_me_requires_sign_in(client):
+    assert client.patch("/api/v1/me/", {"display_name": "x"}, content_type="application/json").status_code == 401
+
+
+@pytest.mark.django_db
+def test_change_password_requires_the_current_one(client, visitor):
+    client.force_login(visitor)
+    response = client.post(
+        "/api/v1/me/change-password/",
+        {"current_password": "wrong-password", "new_password": "a-decent-new-password-7"},
+        content_type="application/json",
+    )
+    assert response.status_code == 400
+    assert "current_password" in response.json()
+
+
+@pytest.mark.django_db
+def test_change_password_updates_it_and_keeps_the_session(client, visitor):
+    client.force_login(visitor)
+    response = client.post(
+        "/api/v1/me/change-password/",
+        {"current_password": "x9-tourist-pw", "new_password": "a-decent-new-password-7"},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+
+    visitor.refresh_from_db()
+    assert visitor.check_password("a-decent-new-password-7")
+
+    # update_session_auth_hash should have kept this request's session valid.
+    assert client.get("/api/v1/me/").json()["authenticated"] is True
+
+
+@pytest.mark.django_db
+def test_update_avatar_requires_an_image(client, visitor):
+    client.force_login(visitor)
+    response = client.post("/api/v1/me/avatar/")
+    assert response.status_code == 400
+
+
+@pytest.mark.django_db
+def test_update_avatar_requires_sign_in(client):
+    assert client.post("/api/v1/me/avatar/").status_code in (401, 403)

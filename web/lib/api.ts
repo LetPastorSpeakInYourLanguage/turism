@@ -149,6 +149,21 @@ export const api = {
 
   confirmPasswordReset: (uid: string, token: string, password: string) =>
     send<Session>('/auth/confirm-password-reset/', { uid, token, password }),
+
+  updateProfile: (data: { display_name?: string; home_town?: string }) =>
+    send<Session>('/me/', data, 'PATCH'),
+
+  updateAvatar: (file: File) => {
+    const form = new FormData();
+    form.append('avatar', file);
+    return send<{ avatar: string }>('/me/avatar/', form);
+  },
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    send<{ changed: boolean }>('/me/change-password/', {
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
 };
 
 export { ApiError };

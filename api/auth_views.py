@@ -19,6 +19,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth import login as django_login
 from django.contrib.auth import logout as django_logout
+from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core import signing
@@ -53,7 +54,7 @@ def _username_for(email: str) -> str:
     return candidate
 
 
-def _session_payload(user):
+def _session_payload(request, user):
     profile = user.profile
     return {
         "authenticated": True,
@@ -63,6 +64,7 @@ def _session_payload(user):
         "initials": profile.initials,
         "is_staff": user.is_staff,
         "email_verified": profile.email_verified,
+        "avatar": request.build_absolute_uri(profile.avatar.url) if profile.avatar else None,
     }
 
 
@@ -112,7 +114,7 @@ def register(request):
     lang = lang if lang in LANGUAGE_CODES else DEFAULT_LANG
     send_verification_email(user, lang)
 
-    return Response(_session_payload(user), status=status.HTTP_201_CREATED)
+    return Response(_session_payload(request, user), status=status.HTTP_201_CREATED)
 
 
 @api_view(["POST"])
@@ -132,7 +134,7 @@ def login_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
     django_login(request, user)
-    return Response(_session_payload(user))
+    return Response(_session_payload(request, user))
 
 
 @api_view(["POST"])
@@ -241,4 +243,42 @@ def confirm_password_reset(request):
     # Signing them in immediately keeps this consistent with the rest of
     # the auth flow: no extra step, no redirect back through /login/.
     django_login(request, user)
-    return Response(_session_payload(user))
+    return Response(_session_payload(request, user))
+
+
+# ---------------------------------------------------------------------------
+# Account settings -- change password, avatar
+# ---------------------------------------------------------------------------
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def change_password(request):
+    current = request.data.get("current_password") or ""
+    new = request.data.get("new_password") or ""
+
+    if not request.user.check_password(current):
+        return Response({"current_password": "That's not your current password."}, status=400)
+    try:
+        validate_password(new, user=request.user)
+    except DjangoValidationError as exc:
+        return Response({"new_password": list(exc.messages)}, status=400)
+
+    request.user.set_password(new)
+    request.user.save(update_fields=["password"])
+    # set_password() changes the hash the session's auth check compares
+    # against -- without this the visitor would be logged out by their own
+    # password change.
+    update_session_auth_hash(request, request.user)
+    return Response({"changed": True})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def update_avatar(request):
+    file = request.FILES.get("avatar")
+    if not file:
+        return Response({"detail": "No image was attached."}, status=400)
+
+    profile = request.user.profile
+    profile.avatar = file
+    profile.save(update_fields=["avatar"])
+    return Response({"avatar": request.build_absolute_uri(profile.avatar.url)})

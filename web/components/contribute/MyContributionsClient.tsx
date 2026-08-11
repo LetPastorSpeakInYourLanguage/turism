@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'react';
 
+import AccountSettings from '@/components/contribute/AccountSettings';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import type { MyContributions } from '@/lib/types';
@@ -64,7 +65,15 @@ export default function MyContributionsClient({ lang }: { lang: string }) {
     <>
       <div className="section-label">My contributions</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 'var(--space-2)' }}>
-        <span className="avatar">{session.initials}</span>
+        {session.avatar ? (
+          <img
+            src={session.avatar}
+            alt=""
+            style={{ width: 32, height: 32, objectFit: 'cover', border: '1px solid var(--color-divider)' }}
+          />
+        ) : (
+          <span className="avatar">{session.initials}</span>
+        )}
         <h1 style={{ margin: 0 }}>{session.name}</h1>
       </div>
       {session.counts && (
@@ -74,6 +83,8 @@ export default function MyContributionsClient({ lang }: { lang: string }) {
           {session.counts.suggestions} suggestion{session.counts.suggestions === 1 ? '' : 's'}
         </p>
       )}
+
+      <AccountSettings />
 
       {fetching ? (
         <p className="text-muted">Loading…</p>

@@ -39,9 +39,17 @@ export default function AccountMenu({ lang, compact = false }: { lang: string; c
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <a href={`/${lang}/me/contributions`} className="btn btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <span className="avatar" style={{ width: 22, height: 22, fontSize: 10 }}>
-          {session.initials}
-        </span>
+        {session.avatar ? (
+          <img
+            src={session.avatar}
+            alt=""
+            style={{ width: 22, height: 22, objectFit: 'cover', border: '1px solid var(--color-divider)' }}
+          />
+        ) : (
+          <span className="avatar" style={{ width: 22, height: 22, fontSize: 10 }}>
+            {session.initials}
+          </span>
+        )}
         {session.name}
       </a>
       {session.email_verified === false &&
