@@ -66,7 +66,7 @@ class Profile(models.Model):
         chip shown to moderators. Cheap at this scale -- three indexed counts
         -- so it isn't denormalised until it needs to be.
         """
-        from community.models import Comment, CommentStatus
+        from community.models import Comment, CommentStatus, Suggestion
         from core.models import ModerationStatus
         from tourism.models import SiteImage
 

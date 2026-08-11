@@ -306,3 +306,23 @@ def test_language_parameter_selects_the_content_language(client, published_site)
 
     assert client.get("/api/v1/sites/?lang=en").json()["features"][0]["properties"]["name"] == "Mount Chukala"
     assert client.get("/api/v1/sites/?lang=om").json()["features"][0]["properties"]["name"] == "Tulluu Cuqqaalaa"
+
+
+# ---------------------------------------------------------------------------
+# Session
+# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+def test_me_reports_signed_out_by_default(client):
+    assert client.get("/api/v1/me/").json() == {"authenticated": False}
+
+
+@pytest.mark.django_db
+def test_me_carries_profile_and_contribution_counts(client, visitor):
+    """Regression: contribution_counts() referenced Suggestion without
+    importing it, so this crashed with a 500 for every signed-in visitor."""
+    client.force_login(visitor)
+    data = client.get("/api/v1/me/").json()
+
+    assert data["authenticated"] is True
+    assert data["name"] == "Marta Alemu"
+    assert data["counts"] == {"photos": 0, "comments": 0, "suggestions": 0}
