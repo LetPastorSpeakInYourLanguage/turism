@@ -1,0 +1,36 @@
+{% extends "manage_base.html" %}
+{% block title %}Photos shown{% endblock %}
+
+{% block content %}
+<h1>Photos shown</h1>
+<p class="help">
+  Which approved photos each place actually displays, and in what order. Uncurated sites come
+  first — those are the ones where a choice would change what a visitor sees, because they fall
+  back to showing everything in whatever order it was approved.
+</p>
+
+<table>
+  <thead>
+    <tr><th>Site</th><th>Category</th><th>Approved</th><th>Shown</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for site in sites %}
+    <tr>
+      <td>{{ site.display_name }}</td>
+      <td class="help">{{ site.category|default:"—" }}</td>
+      <td>{{ site.approved }}</td>
+      <td>
+        {% if site.chosen %}
+          <span class="badge ok">{{ site.chosen }} chosen</span>
+        {% else %}
+          <span class="badge muted">all {{ site.approved }} (uncurated)</span>
+        {% endif %}
+      </td>
+      <td><a class="btn secondary" href="{% url 'community:shown' site.slug %}">Choose →</a></td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="5" class="help">No site has an approved photo yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

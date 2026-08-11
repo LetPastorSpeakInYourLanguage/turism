@@ -1,0 +1,169 @@
+{% extends "manage_base.html" %}
+{% block title %}Photos shown · {{ site.display_name }}{% endblock %}
+
+{% block extra_head %}
+<style>
+  .picker { display: grid; grid-template-columns: 1fr 340px; gap: var(--space-6); align-items: start; }
+  @media (max-width: 900px) { .picker { grid-template-columns: 1fr; } }
+
+  .pool { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2); }
+  .pool label { position: relative; display: block; cursor: pointer; }
+  .pool img { display: block; width: 100%; height: 108px; object-fit: cover;
+              border: 1px solid var(--color-divider); }
+  .pool input { position: absolute; width: 0; height: 0; opacity: 0; }
+  .pool label:has(input:checked) img { border-color: var(--color-accent); border-width: 2px; }
+  .pool label:not(:has(input:checked)) img { opacity: .45; }
+  .pool .mark {
+    position: absolute; top: 6px; inset-inline-start: 6px;
+    display: flex; align-items: center; justify-content: center;
+    min-width: 22px; height: 22px; padding: 0 5px;
+    font-family: var(--font-heading); font-size: 13px;
+    color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-divider);
+  }
+  .pool label:has(input:checked) .mark {
+    color: var(--color-bg); background: var(--color-accent); border-color: var(--color-accent);
+  }
+  .pool .who { margin-top: 4px; font-size: 11px;
+               color: color-mix(in srgb, var(--color-text) 55%, transparent); }
+
+  /* The picker only means something if you can see what the choice
+     produces: the map card carousel and the detail hero. */
+  .preview { position: sticky; top: var(--space-4); }
+  .card-preview { width: 100%; border: 1px solid var(--color-divider); }
+  .card-preview .frame { height: 168px; background-color: var(--color-neutral-200);
+                         background-size: cover; background-position: center; }
+  .card-preview .meta { padding: var(--space-3); }
+  .dots { display: flex; gap: 3px; padding: 0 var(--space-3) var(--space-2); }
+  .dots i { display: block; width: 6px; height: 3px; background: var(--color-neutral-400); }
+  .dots i.on { width: 18px; background: var(--color-accent); }
+  .reel { display: flex; gap: 3px; margin-top: var(--space-3); overflow-x: auto; scrollbar-width: none; }
+  .reel span { flex: none; width: 72px; height: 54px; background-color: var(--color-neutral-200);
+               background-size: cover; background-position: center;
+               border: 1px solid var(--color-divider); }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>{{ site.display_name }}</h1>
+<p class="help">
+  Tick the photos this place should show, in the order you tick them. Show as many as it
+  deserves — there is no limit. Un-ticked photos stay approved and stay in the gallery, they
+  just don't lead. Tick nothing and the card falls back to every approved photo.
+</p>
+
+<form method="post" class="picker">
+  {% csrf_token %}
+
+  <div>
+    <h2 style="margin-top:0">Approved photos · {{ images|length }}</h2>
+    {% if images %}
+      <div style="display:flex;gap:var(--space-2);margin-bottom:var(--space-3)">
+        <button type="button" class="btn secondary" data-all>Show all</button>
+        <button type="button" class="btn secondary" data-none>Show none</button>
+      </div>
+      <div class="pool" id="pool">
+        {% for image in images %}
+          <label>
+            <input type="checkbox" name="shown" value="{{ image.pk }}"
+                   {% if image.pk in shown_ids %}checked{% endif %}
+                   data-url="{{ image.image.url }}">
+            <img src="{{ image.image.url }}" alt="{{ image.caption|default:site.display_name }}" loading="lazy">
+            <span class="mark"></span>
+            <span class="who">
+              {% if image.source == "visitor" %}{{ image.credit_line }}{% else %}Survey{% endif %}
+            </span>
+          </label>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="help">No approved photos yet. Anything waiting is in the
+        <a href="{% url 'community:inbox' %}?kind=photos">moderation queue</a>.</p>
+    {% endif %}
+  </div>
+
+  <div class="preview">
+    <h2 style="margin-top:0">What visitors will see</h2>
+
+    <div class="card-preview">
+      <div class="frame" id="pv-frame"></div>
+      <div class="dots" id="pv-dots"></div>
+      <div class="meta">
+        <div style="font-family:var(--font-heading);font-size:21px;line-height:1.1">{{ site.display_name }}</div>
+        <div class="help">{{ site.category|default:"Uncategorised" }}{% if site.woreda %} · {{ site.woreda.name_en }}{% endif %}</div>
+      </div>
+    </div>
+
+    <div class="reel" id="pv-reel"></div>
+
+    <p class="help" id="pv-count" style="margin-top:var(--space-2)"></p>
+    <button class="btn" type="submit" style="width:100%">Save</button>
+    <a class="btn secondary" href="{% url 'community:shown_index' %}"
+       style="width:100%;margin-top:var(--space-2)">Back to the list</a>
+  </div>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+/* Live preview. The number on each photo is the position it will hold, so
+   ordering is just the order you tick — no dragging required. */
+(function () {
+  const boxes = [...document.querySelectorAll('#pool input[type=checkbox]')];
+  if (!boxes.length) return;
+
+  const frame = document.getElementById('pv-frame');
+  const dots = document.getElementById('pv-dots');
+  const reel = document.getElementById('pv-reel');
+  const count = document.getElementById('pv-count');
+
+  // Tick order is display order, so it has to be remembered — the DOM only
+  // knows checked-ness, not when it happened.
+  let sequence = boxes.filter((b) => b.checked);
+
+  function render() {
+    sequence = sequence.filter((b) => b.checked);
+    boxes.filter((b) => b.checked && !sequence.includes(b)).forEach((b) => sequence.push(b));
+
+    boxes.forEach((box) => {
+      const at = sequence.indexOf(box);
+      box.parentElement.querySelector('.mark').textContent = at === -1 ? '' : at + 1;
+    });
+
+    const shown = sequence.length ? sequence : boxes;
+    frame.style.backgroundImage = shown[0] ? `url("${shown[0].dataset.url}")` : '';
+
+    dots.innerHTML = '';
+    shown.slice(0, 12).forEach((_, i) => {
+      const dot = document.createElement('i');
+      if (i === 0) dot.className = 'on';
+      dots.appendChild(dot);
+    });
+
+    reel.innerHTML = '';
+    shown.forEach((box) => {
+      const cell = document.createElement('span');
+      cell.style.backgroundImage = `url("${box.dataset.url}")`;
+      reel.appendChild(cell);
+    });
+
+    count.textContent = sequence.length === 0
+      ? `Nothing chosen — all ${boxes.length} approved photos will show.`
+      : `${sequence.length} of ${boxes.length} shown.`;
+  }
+
+  boxes.forEach((box) => box.addEventListener('change', render));
+  document.querySelector('[data-all]').addEventListener('click', () => {
+    boxes.forEach((b) => { b.checked = true; });
+    sequence = boxes.slice();
+    render();
+  });
+  document.querySelector('[data-none]').addEventListener('click', () => {
+    boxes.forEach((b) => { b.checked = false; });
+    sequence = [];
+    render();
+  });
+
+  render();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,213 @@
+{% extends "manage_base.html" %}
+{% load dict_extras %}
+{% block title %}Moderation{% endblock %}
+
+{% block extra_head %}
+<style>
+  .queue { display: flex; flex-direction: column; gap: var(--space-4); }
+  .qcard { position: relative; padding: var(--space-4); border: 1px solid var(--color-divider); }
+  .qcard[data-active="1"] { border-color: var(--color-accent); box-shadow: var(--shadow-md); }
+  .qhead { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap;
+           margin-bottom: var(--space-3); }
+  .qhead .who { font-family: var(--font-heading); font-size: 20px; }
+  .shots { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .shot { width: 168px; }
+  .shot img { width: 168px; height: 118px; object-fit: cover; border: 1px solid var(--color-divider); }
+  .decide { display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-4);
+            padding-top: var(--space-3); border-top: 1px solid var(--color-divider); }
+  .decide .btn { min-width: 132px; height: 42px; font-size: 16px; }
+
+  /* A correction is only reviewable if the reviewer can see what changes. */
+  .diff { display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--space-3); align-items: center; }
+  .diff .side { padding: var(--space-3); border: 1px solid var(--color-divider); }
+  .diff .side.before { opacity: .62; text-decoration: line-through; text-decoration-thickness: 1px; }
+  .diff .side.after { border-color: var(--color-accent); background: var(--color-accent-100); }
+  .diff .arrow { font-family: var(--font-heading); font-size: 26px; color: var(--color-accent-700); }
+  .diff .lbl { display: block; margin-bottom: 5px; font-size: 10.5px; letter-spacing: .09em;
+               text-transform: uppercase; color: color-mix(in srgb, var(--color-text) 55%, transparent); }
+
+  .kbd { display: inline-flex; align-items: center; justify-content: center;
+         min-width: 20px; height: 20px; padding: 0 5px; font-family: var(--font-heading);
+         font-size: 12px; border: 1px solid var(--color-divider); }
+  @media (max-width: 720px) { .diff { grid-template-columns: 1fr; } .diff .arrow { display: none; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>Moderation</h1>
+
+<div class="steps" role="tablist">
+  {% for key, label in kinds %}
+    <a href="?kind={{ key }}" style="text-decoration:none">
+      <span class="{% if kind == key %}active{% endif %}">
+        {{ label }} · {{ counts|get_item:key|default:"0" }}
+      </span>
+    </a>
+  {% endfor %}
+</div>
+
+<p class="help">
+  <span class="kbd">A</span> approve · <span class="kbd">R</span> reject ·
+  <span class="kbd">↑</span><span class="kbd">↓</span> move between cards.
+  Comments post without review; everything here becomes part of the record, so it waits for you.
+</p>
+
+<div class="queue" id="queue">
+
+{% if kind == "photos" %}
+  {% for group in cards %}
+    <form class="qcard" method="post" action="{% url 'community:photo_batch' %}" data-card>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <div class="qhead">
+        <span class="who">{{ group.site.display_name }}</span>
+        <span class="badge muted">{{ group.images|length }} photo{{ group.images|length|pluralize }}</span>
+        {% if group.contributor %}
+          <span class="help">from {{ group.contributor.profile.name }}</span>
+        {% endif %}
+      </div>
+      <div class="shots">
+        {% for image in group.images %}
+          <label class="shot">
+            <img src="{{ image.image.url }}" alt="{{ image.caption|default:'Submitted photo' }}" loading="lazy">
+            <span style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12px">
+              <input type="checkbox" name="image_id" value="{{ image.pk }}" checked
+                     style="width:auto;min-height:0">
+              {{ image.caption|default:"No caption" }}
+            </span>
+          </label>
+        {% endfor %}
+      </div>
+      <div class="decide">
+        <button class="btn" name="decision" value="approve" data-approve>Approve</button>
+        <button class="btn secondary" name="decision" value="reject" data-reject>Reject</button>
+        <a class="btn secondary" href="{% url 'community:shown' group.site.slug %}">Choose what shows →</a>
+      </div>
+    </form>
+  {% empty %}
+    <p class="help">No photos waiting. Nothing to do here.</p>
+  {% endfor %}
+
+{% elif kind == "flags" %}
+  {% for comment in cards %}
+    <form class="qcard" method="post" action="{% url 'community:comment_decide' comment.pk %}" data-card>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <div class="qhead">
+        <span class="who">{{ comment.author_name }}</span>
+        <span class="badge bad">{{ comment.report_count }} report{{ comment.report_count|pluralize }}</span>
+        <span class="help">on {{ comment.site.display_name }} · {{ comment.created_at|date:"j M Y" }}</span>
+      </div>
+      <blockquote style="margin:0;padding:var(--space-3);border-inline-start:2px solid var(--color-divider)">
+        {{ comment.body }}
+      </blockquote>
+      <ul class="help" style="margin-top:var(--space-2)">
+        {% for report in comment.reports.all %}{% if not report.resolved %}
+          <li>{{ report.get_reason_display }}{% if report.detail %} — {{ report.detail }}{% endif %}</li>
+        {% endif %}{% endfor %}
+      </ul>
+      <div class="decide">
+        <button class="btn secondary" name="decision" value="keep" data-approve>Keep it</button>
+        <button class="btn danger" name="decision" value="remove" data-reject>Remove</button>
+        <input type="text" name="note" placeholder="Reason shown in place of the comment"
+               style="flex:1;min-width:200px">
+      </div>
+    </form>
+  {% empty %}
+    <p class="help">Nothing reported.</p>
+  {% endfor %}
+
+{% else %}
+  {% for suggestion in cards %}
+    <form class="qcard" method="post" action="{% url 'community:suggestion_decide' suggestion.pk %}" data-card>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <div class="qhead">
+        <span class="who">
+          {% if suggestion.kind == "field_edit" %}{{ suggestion.target }}{% else %}
+            {{ suggestion.payload.name_en|default:suggestion.payload.name_om|default:"Unnamed" }}
+          {% endif %}
+        </span>
+        <span class="badge muted">{{ suggestion.get_kind_display }}</span>
+        {% if suggestion.submitted_by %}
+          <span class="help">from {{ suggestion.submitted_by.profile.name }}</span>
+        {% endif %}
+        <span class="help">{{ suggestion.created_at|timesince }} ago</span>
+      </div>
+
+      {% if suggestion.kind == "field_edit" %}
+        <div class="diff">
+          <div class="side before">
+            <span class="lbl">{{ suggestion.field_label }} — now</span>
+            {{ suggestion.before_value|default:"(empty)" }}
+          </div>
+          <div class="arrow">→</div>
+          <div class="side after">
+            <span class="lbl">Proposed</span>
+            {{ suggestion.after_value }}
+          </div>
+        </div>
+      {% else %}
+        <dl style="display:grid;grid-template-columns:auto 1fr;gap:6px var(--space-3);margin:0">
+          {% for key, value in suggestion.payload.items %}
+            <dt class="help" style="margin:0">{{ key }}</dt>
+            <dd style="margin:0">{{ value }}</dd>
+          {% endfor %}
+        </dl>
+        {% if not suggestion.payload.geom %}
+          <p class="help" style="margin-top:var(--space-2)">
+            No coordinates supplied. Approving creates the record as a draft with no location —
+            which is fine; it can be pinned later.
+          </p>
+        {% endif %}
+      {% endif %}
+
+      {% if suggestion.note %}
+        <p class="help" style="margin-top:var(--space-3)">“{{ suggestion.note }}”</p>
+      {% endif %}
+
+      <div class="decide">
+        <button class="btn" name="decision" value="approve" data-approve>Approve</button>
+        <button class="btn secondary" name="decision" value="reject" data-reject>Decline</button>
+        <input type="text" name="note" placeholder="Note back to the contributor (optional)"
+               style="flex:1;min-width:200px">
+      </div>
+    </form>
+  {% empty %}
+    <p class="help">Nothing waiting in this queue.</p>
+  {% endfor %}
+{% endif %}
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+/* Keyboard-first: this screen exists to clear a backlog, and reaching for
+   the mouse between every decision is what makes a backlog feel like one. */
+(function () {
+  const cards = [...document.querySelectorAll('[data-card]')];
+  if (!cards.length) return;
+  let index = 0;
+
+  function focus(next) {
+    index = Math.max(0, Math.min(cards.length - 1, next));
+    cards.forEach((card, i) => card.setAttribute('data-active', i === index ? '1' : '0'));
+    cards[index].scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  focus(0);
+
+  document.addEventListener('keydown', (event) => {
+    // Never steal a key from someone typing a rejection reason.
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || event.metaKey || event.ctrlKey) return;
+
+    const key = event.key.toLowerCase();
+    if (key === 'arrowdown' || key === 'j') { event.preventDefault(); focus(index + 1); }
+    else if (key === 'arrowup' || key === 'k') { event.preventDefault(); focus(index - 1); }
+    else if (key === 'a') { event.preventDefault(); cards[index].querySelector('[data-approve]').click(); }
+    else if (key === 'r') { event.preventDefault(); cards[index].querySelector('[data-reject]').click(); }
+  });
+})();
+</script>
+{% endblock %}
