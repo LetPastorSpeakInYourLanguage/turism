@@ -1,0 +1,182 @@
+/* east-shewa.css — project extensions to the Industry design system.
+   `styles.css` is vendored from the Claude Design handoff and MUST stay
+   byte-identical to it so a re-export can be diffed; everything this project
+   adds on top lives here. Load both, in that order, from Django templates and
+   from the Next.js app alike.
+
+   Contents:
+     1. Scripts        Ethiopic + Arabic faces, and the line-height they need
+     2. Ramp half-steps  the interpolated accent steps the category tones use
+     3. Category tones   the mono system carries identity in the glyph; `tone`
+                         names a step of the one steel ramp
+     4. Paper plate      the light survey-plate map ground (the default)
+     5. Night            the dark steel surface set, for the Night basemap and
+                         the floating detail sheet over it
+     6. RTL              logical-property corrections for Arabic
+*/
+
+/* ── 1. Scripts ──────────────────────────────────────────────────────────
+   Barlow has no Ethiopic or Arabic coverage, so Amharic and Arabic fall back
+   to whatever the OS offers and lose the type voice entirely. Name real faces
+   and put them *after* Barlow so Latin still renders in Barlow. */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;500;700&family=Noto+Naskh+Arabic:wght@400;500;700&display=swap');
+
+:root {
+  --font-heading: "Barlow Condensed", "Noto Sans Ethiopic", "Noto Naskh Arabic", system-ui, sans-serif;
+  --font-body: "Barlow", "Noto Sans Ethiopic", "Noto Naskh Arabic", system-ui, sans-serif;
+}
+
+/* Ethiopic glyphs are taller than Latin at the same font-size and clip against
+   Industry's 1.55 body / 1.12 heading. Give the script its own leading rather
+   than loosening the whole system. */
+:lang(am), .lang-am { line-height: 1.75; }
+:lang(am) h1, :lang(am) h2, :lang(am) h3, :lang(am) h4,
+.lang-am h1, .lang-am h2, .lang-am h3, .lang-am h4 {
+  line-height: 1.35;
+  letter-spacing: 0;   /* Industry's -0.015em tracking crowds Ethiopic */
+}
+
+/* ── 2. Ramp half-steps ──────────────────────────────────────────────────
+   The generated ramp lands on hundreds. Eleven categories need eleven
+   distinguishable steps, so these six interpolated values fill the gaps.
+   Values match the prototype's tone() helper; -250 is new (the prototype
+   referenced it for `lodge` but never defined it, resolving to an undefined
+   custom property). */
+:root {
+  --color-accent-250: #c6e2fe;
+  --color-accent-350: #a5cbec;
+  --color-accent-380: #9ec4e8;
+  --color-accent-450: #84aed4;
+  --color-accent-550: #6b93ba;
+  --color-accent-650: #54789c;
+}
+
+/* ── 3. Category tones ───────────────────────────────────────────────────
+   Industry is deliberately mono: no decorative colour beyond the steel accent.
+   So a category is identified by its GLYPH, and its tone only separates it
+   from its neighbours on the map. Never introduce a hue here. */
+:root {
+  --cat-crater-lake: var(--color-accent-300);
+  --cat-lake:        var(--color-accent-400);
+  --cat-island:      var(--color-accent-350);
+  --cat-waterfall:   var(--color-accent-380);
+  --cat-hot-spring:  var(--color-accent-450);
+  --cat-park:        var(--color-accent-500);
+  --cat-forest:      var(--color-accent-550);
+  --cat-mountain:    var(--color-accent-600);
+  --cat-cultural:    var(--color-accent-650);
+  --cat-cave:        var(--color-accent-700);
+  --cat-lodge:       var(--color-accent-250);
+  --cat-default:     var(--color-accent-500);
+}
+
+/* ── 4. Paper plate — the default map ground ─────────────────────────────
+   A survey plate drawn on paper: the Industry ground, a faint modular grid,
+   steel hairlines. These are the values MapLibre's style JSON reads, so the
+   map and the chrome around it can never drift apart. */
+:root {
+  --plate-ground: var(--color-bg);
+  --plate-grid: color-mix(in srgb, var(--color-text) 5%, transparent);
+  --plate-grid-size: 34px;
+
+  --plate-water: color-mix(in srgb, var(--color-accent) 22%, var(--color-bg));
+  --plate-water-line: var(--color-accent-600);
+  --plate-river: var(--color-accent-500);
+
+  --plate-road-trunk: color-mix(in srgb, var(--color-text) 55%, transparent);
+  --plate-road-minor: color-mix(in srgb, var(--color-text) 28%, transparent);
+
+  --plate-boundary: var(--color-accent-600);
+  --plate-contour: color-mix(in srgb, var(--color-accent) 30%, transparent);
+
+  --plate-label: color-mix(in srgb, var(--color-text) 70%, transparent);
+  --plate-label-water: var(--color-accent-800);
+  --plate-label-faint: color-mix(in srgb, var(--color-text) 38%, transparent);
+}
+
+/* The paper texture itself: the modular grid the Industry direction calls for,
+   drawn as a background rather than an element so it costs nothing to scroll. */
+.plate-paper {
+  background-color: var(--plate-ground);
+  background-image:
+    linear-gradient(var(--plate-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--plate-grid) 1px, transparent 1px);
+  background-size: var(--plate-grid-size) var(--plate-grid-size);
+}
+
+/* ── 5. Night — the dark steel surface set ───────────────────────────────
+   The prototype's map ground, kept as the Night basemap option and used by any
+   panel that floats over it. Scoped to [data-ground="night"] so the same
+   components restyle by ancestry instead of by prop. */
+:root {
+  --ink-ground: var(--color-accent-900);
+  --ink-surface: rgba(16, 27, 38, 0.90);
+  --ink-surface-solid: #0e1822;
+  --ink-line: rgba(233, 240, 246, 0.24);
+  --ink-line-soft: rgba(233, 240, 246, 0.12);
+  --ink-text: #eef2f6;
+  --ink-text-soft: #b6c6d4;
+  --ink-text-faint: #7f95aa;
+  --ink-shadow: 0 18px 40px rgba(5, 10, 16, 0.55);
+}
+
+[data-ground="night"] {
+  --plate-ground: var(--ink-ground);
+  --plate-grid: rgba(233, 240, 246, 0.055);
+  --plate-water: #28425a;
+  --plate-water-line: rgba(148, 188, 227, 0.50);
+  --plate-river: rgba(116, 157, 196, 0.60);
+  --plate-road-trunk: rgba(214, 235, 255, 0.42);
+  --plate-road-minor: rgba(214, 235, 255, 0.20);
+  --plate-boundary: rgba(148, 188, 227, 0.34);
+  --plate-contour: rgba(148, 188, 227, 0.16);
+  --plate-label: rgba(233, 240, 246, 0.55);
+  --plate-label-water: rgba(181, 217, 253, 0.72);
+  --plate-label-faint: rgba(148, 188, 227, 0.30);
+
+  --color-text: var(--ink-text);
+  --color-divider: var(--ink-line);
+  --color-surface: var(--ink-surface);
+}
+
+/* A panel floating over either ground. Keeps Industry's square corners and
+   hairline; the blur is what makes it read as glass over the plate. */
+.float-panel {
+  position: relative;
+  background: color-mix(in srgb, var(--color-bg) 82%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--color-divider);
+  border-radius: 0;
+  box-shadow: var(--shadow-md);
+}
+[data-ground="night"] .float-panel {
+  background: var(--ink-surface);
+  box-shadow: var(--ink-shadow);
+}
+
+/* ── 6. RTL ──────────────────────────────────────────────────────────────
+   Arabic mirrors the whole layout. Industry's corner marks are positioned with
+   physical `left`/`right`, which is correct under mirroring (the frame is
+   symmetric), but text alignment and the icon-before-label order are not. */
+[dir="rtl"] { text-align: right; }
+[dir="rtl"] .btn,
+[dir="rtl"] .nav,
+[dir="rtl"] .card-meta,
+[dir="rtl"] .radio { flex-direction: row-reverse; }
+[dir="rtl"] .nav-brand { margin-right: 0; margin-left: auto; }
+[dir="rtl"] .table th,
+[dir="rtl"] .table td { text-align: right; }
+[dir="rtl"] .btn-ghost { padding-inline: var(--space-1); }
+
+/* ── Motion ──────────────────────────────────────────────────────────────
+   The prototype disables every animation under reduced-motion; that survives
+   the port as a global, not a per-component courtesy. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
