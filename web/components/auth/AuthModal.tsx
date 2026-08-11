@@ -13,7 +13,7 @@ import { api, ApiError } from '@/lib/api';
 import { UI_GLYPHS } from '@/lib/icons';
 import type { Session } from '@/lib/types';
 
-type Mode = 'signin' | 'register';
+type Mode = 'signin' | 'register' | 'forgot';
 
 export default function AuthModal({
   onClose,
@@ -29,6 +29,7 @@ export default function AuthModal({
   const [homeTown, setHomeTown] = useState('');
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [resetSent, setResetSent] = useState(false);
   const pressedBackdrop = useRef(false);
 
   useEffect(() => {
@@ -45,6 +46,11 @@ export default function AuthModal({
     setBusy(true);
     setErrors({});
     try {
+      if (mode === 'forgot') {
+        await api.requestPasswordReset(email.trim(), document.documentElement.lang || undefined);
+        setResetSent(true);
+        return;
+      }
       const session =
         mode === 'signin'
           ? await api.login(email.trim(), password)
@@ -89,7 +95,9 @@ export default function AuthModal({
     >
       <div className="dialog" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center' }}>
-          <div className="dialog-title">{mode === 'signin' ? 'Sign in' : 'Create an account'}</div>
+          <div className="dialog-title">
+            {mode === 'signin' ? 'Sign in' : mode === 'register' ? 'Create an account' : 'Reset your password'}
+          </div>
           <button
             type="button"
             className="btn btn-ghost btn-icon"
@@ -104,9 +112,16 @@ export default function AuthModal({
         <p className="dialog-body">
           {mode === 'signin'
             ? 'Sign in to comment, add photos, and suggest places.'
-            : 'Takes a minute, and you can start contributing right away.'}
+            : mode === 'register'
+              ? 'Takes a minute, and you can start contributing right away.'
+              : "We'll email a link to choose a new one."}
         </p>
 
+        {mode === 'forgot' && resetSent ? (
+          <p className="dialog-body">
+            If that address has an account, a reset link is on its way. It works once.
+          </p>
+        ) : (
         <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="field">
             <label htmlFor="auth-email">Email</label>
@@ -126,23 +141,38 @@ export default function AuthModal({
             )}
           </div>
 
-          <div className="field">
-            <label htmlFor="auth-password">Password</label>
-            <input
-              id="auth-password"
-              className="input"
-              type="password"
-              required
-              minLength={mode === 'register' ? 8 : undefined}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-            {errors.password && (
-              <p className="text-muted" role="alert" style={{ marginTop: 4, fontSize: 12 }}>
-                {errors.password}
-              </p>
-            )}
-          </div>
+          {mode !== 'forgot' && (
+            <div className="field">
+              <label htmlFor="auth-password">Password</label>
+              <input
+                id="auth-password"
+                className="input"
+                type="password"
+                required
+                minLength={mode === 'register' ? 8 : undefined}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              {errors.password && (
+                <p className="text-muted" role="alert" style={{ marginTop: 4, fontSize: 12 }}>
+                  {errors.password}
+                </p>
+              )}
+              {mode === 'signin' && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ marginTop: 4, padding: 0, fontSize: 12 }}
+                  onClick={() => {
+                    setErrors({});
+                    setMode('forgot');
+                  }}
+                >
+                  Forgot password?
+                </button>
+              )}
+            </div>
+          )}
 
           {mode === 'register' && (
             <>
@@ -175,18 +205,39 @@ export default function AuthModal({
           )}
 
           <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-            {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}
+            {busy
+              ? 'Please wait…'
+              : mode === 'signin'
+                ? 'Sign in'
+                : mode === 'register'
+                  ? 'Create account'
+                  : 'Send reset link'}
           </button>
         </form>
+        )}
 
         <div className="dialog-actions" style={{ justifyContent: 'center' }}>
-          {mode === 'signin' ? (
+          {mode === 'signin' && (
             <button type="button" className="btn btn-ghost" onClick={() => setMode('register')}>
               New here? Create an account
             </button>
-          ) : (
+          )}
+          {mode === 'register' && (
             <button type="button" className="btn btn-ghost" onClick={() => setMode('signin')}>
               Already have an account? Sign in
+            </button>
+          )}
+          {mode === 'forgot' && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                setResetSent(false);
+                setErrors({});
+                setMode('signin');
+              }}
+            >
+              Back to sign in
             </button>
           )}
         </div>

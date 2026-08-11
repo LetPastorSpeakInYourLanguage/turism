@@ -15,22 +15,26 @@ username, so one is derived and never shown.
 
 import re
 
+from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth import login as django_login
 from django.contrib.auth import logout as django_logout
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
 from django.core import signing
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db import transaction
 from django.middleware.csrf import get_token
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from accounts.emails import send_verification_email
+from accounts.emails import send_password_reset_email, send_verification_email
 from accounts.tokens import read_verification_token
 from core.i18n_content import DEFAULT_LANG, LANGUAGE_CODES
 
@@ -181,3 +185,60 @@ def resend_verification(request):
     lang = lang if lang in LANGUAGE_CODES else DEFAULT_LANG
     send_verification_email(request.user, lang)
     return Response({"sent": True})
+
+
+# ---------------------------------------------------------------------------
+# Password reset
+# ---------------------------------------------------------------------------
+# Uses Django's own default_token_generator (the same one
+# PasswordResetConfirmView relies on) rather than the signing scheme
+# above: it folds the current password hash and last_login into the
+# token, so unlike the email-verification token it goes invalid the
+# moment it's used once, or the moment the password changes any other
+# way -- exactly the property a reset link needs and verification doesn't.
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def request_password_reset(request):
+    email = (request.data.get("email") or "").strip().lower()
+    lang = request.data.get("lang")
+    lang = lang if lang in LANGUAGE_CODES else DEFAULT_LANG
+
+    user = User.objects.filter(email__iexact=email).first()
+    if user is not None:
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        link = f"{settings.SITE_ORIGIN}/{lang}/reset-password?uid={uid}&token={token}"
+        send_password_reset_email(user, link)
+
+    # Same response whether or not the address has an account -- doesn't
+    # confirm or deny one exists.
+    return Response({"sent": True})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def confirm_password_reset(request):
+    uid = request.data.get("uid") or ""
+    token = request.data.get("token") or ""
+    password = request.data.get("password") or ""
+
+    try:
+        pk = force_str(urlsafe_base64_decode(uid))
+        user = User.objects.get(pk=pk)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        return Response({"detail": "That link isn't valid."}, status=400)
+
+    if not default_token_generator.check_token(user, token):
+        return Response({"detail": "That link isn't valid or has expired."}, status=400)
+
+    try:
+        validate_password(password, user=user)
+    except DjangoValidationError as exc:
+        return Response({"password": list(exc.messages)}, status=400)
+
+    user.set_password(password)
+    user.save(update_fields=["password"])
+    # Signing them in immediately keeps this consistent with the rest of
+    # the auth flow: no extra step, no redirect back through /login/.
+    django_login(request, user)
+    return Response(_session_payload(user))

@@ -371,3 +371,76 @@ def test_verify_email_rejects_a_bad_token(client):
 @pytest.mark.django_db
 def test_resend_verification_requires_sign_in(client):
     assert client.post("/api/v1/auth/resend-verification/").status_code in (401, 403)
+
+
+# ---------------------------------------------------------------------------
+# Password reset
+# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+def test_request_password_reset_emails_a_link_for_a_real_account(client, visitor):
+    from django.core import mail
+
+    response = client.post(
+        "/api/v1/auth/request-password-reset/", {"email": visitor.email}, content_type="application/json"
+    )
+    assert response.status_code == 200
+    assert response.json() == {"sent": True}
+    assert len(mail.outbox) == 1
+    assert "reset-password?uid=" in mail.outbox[0].body
+
+
+@pytest.mark.django_db
+def test_request_password_reset_is_silent_for_an_unknown_address(client):
+    """Same response either way -- doesn't confirm or deny an account
+    exists for that address."""
+    from django.core import mail
+
+    response = client.post(
+        "/api/v1/auth/request-password-reset/", {"email": "nobody@example.com"}, content_type="application/json"
+    )
+    assert response.status_code == 200
+    assert response.json() == {"sent": True}
+    assert len(mail.outbox) == 0
+
+
+@pytest.mark.django_db
+def test_confirm_password_reset_sets_the_new_password_and_signs_in(client, visitor):
+    from django.contrib.auth.tokens import default_token_generator
+    from django.utils.encoding import force_bytes
+    from django.utils.http import urlsafe_base64_encode
+
+    uid = urlsafe_base64_encode(force_bytes(visitor.pk))
+    token = default_token_generator.make_token(visitor)
+
+    response = client.post(
+        "/api/v1/auth/confirm-password-reset/",
+        {"uid": uid, "token": token, "password": "a-decent-new-password-7"},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    assert response.json()["authenticated"] is True
+
+    visitor.refresh_from_db()
+    assert visitor.check_password("a-decent-new-password-7")
+
+    # The token folds the password hash in, so it dies with first use.
+    reuse = client.post(
+        "/api/v1/auth/confirm-password-reset/",
+        {"uid": uid, "token": token, "password": "another-password-8"},
+        content_type="application/json",
+    )
+    assert reuse.status_code == 400
+
+
+@pytest.mark.django_db
+def test_confirm_password_reset_rejects_a_bad_token(client, visitor):
+    from django.utils.encoding import force_bytes
+    from django.utils.http import urlsafe_base64_encode
+
+    uid = urlsafe_base64_encode(force_bytes(visitor.pk))
+    response = client.post(
+        "/api/v1/auth/confirm-password-reset/",
+        {"uid": uid, "token": "not-a-real-token", "password": "a-decent-new-password-7"},
+        content_type="application/json",
+    )
+    assert response.status_code == 400

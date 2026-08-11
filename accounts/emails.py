@@ -41,3 +41,24 @@ def send_verification_email(user, lang: str = "en") -> None:
         )
     except Exception:
         logger.exception("Could not send verification email to %s", user.email)
+
+
+def send_password_reset_email(user, link: str) -> None:
+    body = (
+        "Hi,\n\n"
+        "Someone asked to reset the password on this East Shewa Tourism account. "
+        "If that was you, choose a new one here:\n\n"
+        f"{link}\n\n"
+        "This link works once. If you didn't request this, you can ignore this "
+        "message -- your password hasn't changed.\n"
+    )
+    try:
+        send_mail(
+            subject="Reset your password — East Shewa Tourism",
+            message=body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+            fail_silently=False,
+        )
+    except Exception:
+        logger.exception("Could not send password reset email to %s", user.email)

@@ -31,4 +31,6 @@ urlpatterns = [
     path("auth/logout/", auth_views.logout_view, name="logout"),
     path("auth/verify-email/", auth_views.verify_email, name="verify_email"),
     path("auth/resend-verification/", auth_views.resend_verification, name="resend_verification"),
+    path("auth/request-password-reset/", auth_views.request_password_reset, name="request_password_reset"),
+    path("auth/confirm-password-reset/", auth_views.confirm_password_reset, name="confirm_password_reset"),
 ]

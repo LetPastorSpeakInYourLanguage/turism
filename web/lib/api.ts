@@ -143,6 +143,12 @@ export const api = {
 
   resendVerification: (lang?: string) =>
     send<{ sent: boolean }>('/auth/resend-verification/', { lang }),
+
+  requestPasswordReset: (email: string, lang?: string) =>
+    send<{ sent: boolean }>('/auth/request-password-reset/', { email, lang }),
+
+  confirmPasswordReset: (uid: string, token: string, password: string) =>
+    send<Session>('/auth/confirm-password-reset/', { uid, token, password }),
 };
 
 export { ApiError };
