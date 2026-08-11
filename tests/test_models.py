@@ -1,19 +1,51 @@
 import pytest
 from django.contrib.gis.geos import Point
-from django.db import IntegrityError, transaction
 
+from core.search import fold
 from tourism.models import Site
 
 
 @pytest.mark.django_db
-def test_site_cannot_publish_without_geometry(category):
+def test_site_can_publish_without_geometry(category):
+    """
+    A register entry that is only a name must be publishable.
+
+    This reverses an earlier rule that required coordinates to publish. The
+    product depends on the reversal: a place nobody has GPS'd yet has to be
+    publicly findable, or no visitor can ever contribute the pin that gives
+    it a location. What `geom` gates is map presence, not visibility --
+    see `Site` docstring and `api.views.mapped_sites`.
+    """
     site = Site(name_om="No Coordinates Yet", category=category, status="draft")
     site.save()
 
     site.status = "published"
-    with pytest.raises(IntegrityError):
-        with transaction.atomic():
-            site.save()
+    site.save()
+
+    assert Site.objects.get(pk=site.pk).status == "published"
+
+
+@pytest.mark.django_db
+def test_search_key_folds_spelling_variants():
+    """"Chukala" and "Cuqqaalaa" are the same mountain."""
+    site = Site.objects.create(name_om="Tulluu Cuqqaalaa", name_en="Mount Chukala")
+
+    assert fold("Chukala") == fold("Cuqqaalaa")
+    assert fold("Chukala") in site.search_key
+
+    matched = Site.objects.filter(search_key__contains=fold("Cuqqaalaa"))
+    assert list(matched) == [site]
+
+
+@pytest.mark.django_db
+def test_search_key_tracks_alt_names_on_save():
+    site = Site.objects.create(name_om="Hora Hulluuqa")
+    assert "Zuqualla" not in site.search_key
+
+    site.alt_names = ["Zuqualla"]
+    site.save()
+
+    assert fold("Zuqualla") in Site.objects.get(pk=site.pk).search_key
 
 
 @pytest.mark.django_db

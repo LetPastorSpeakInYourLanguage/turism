@@ -70,6 +70,42 @@ def localized(obj, base: str, lang: str) -> str:
     return localized(obj, base, "en")
 
 
+def bulk_translations(objs, fields, lang: str) -> dict:
+    """
+    Pre-load `ContentTranslation` rows for a whole queryset in one query.
+
+    `localized()` is fine for a single object, but a map request serialises
+    every published site: at nine languages that's one SELECT per object per
+    field. This returns `{(pk, field): text}` for the caller to hand back to
+    `localized_from()`, turning N+1 into 1.
+
+    Returns an empty dict for the three core languages, which read straight
+    off the model's own columns and never touch the table.
+    """
+    if lang in CORE_LANGUAGES or not objs:
+        return {}
+
+    from .models import ContentTranslation
+
+    ct = ContentType.objects.get_for_model(objs[0])
+    rows = ContentTranslation.objects.filter(
+        content_type=ct,
+        object_id__in=[o.pk for o in objs],
+        field__in=fields,
+        lang_code=lang,
+    ).values_list("object_id", "field", "text")
+    return {(pk, field): text for pk, field, text in rows if text}
+
+
+def localized_from(cache: dict, obj, base: str, lang: str) -> str:
+    """`localized()` against a `bulk_translations()` cache, with the same
+    fallback to English/Afaan Oromoo when a language has no text yet."""
+    if lang in CORE_LANGUAGES:
+        return localized(obj, base, lang)
+    text = cache.get((obj.pk, base))
+    return text if text else localized(obj, base, "en")
+
+
 UI_STRINGS_CACHE_KEY = "ui_strings_all_v1"
 
 

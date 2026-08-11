@@ -101,6 +101,21 @@ class PublishStatus(models.TextChoices):
     ARCHIVED = "archived", "Archived"
 
 
+class ModerationStatus(models.TextChoices):
+    """
+    The review state of anything a visitor contributed.
+
+    Distinct from `PublishStatus`, which is the editorial state of a record
+    staff own. A photo can be `APPROVED` here and still sit on a `DRAFT`
+    site: approval says "this contribution is genuine", publishing says
+    "this record is ready to be seen".
+    """
+
+    PENDING = "pending", "Pending review"
+    APPROVED = "approved", "Approved"
+    REJECTED = "rejected", "Rejected"
+
+
 class PublishableMixin(models.Model):
     status = models.CharField(
         max_length=20, choices=PublishStatus.choices, default=PublishStatus.DRAFT

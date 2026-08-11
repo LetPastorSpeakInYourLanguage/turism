@@ -13,6 +13,7 @@ from django.contrib.gis.db import models as gis_models
 from django.db import models
 
 from core.models import TimeStampedModel
+from core.search import fold_all
 
 
 class AdminLevel(models.TextChoices):
@@ -37,6 +38,14 @@ class AdminBoundary(TimeStampedModel):
     area_km2 = models.FloatField(null=True, blank=True)
     population = models.PositiveIntegerField(null=True, blank=True)
     source = models.CharField(max_length=200, blank=True, default="HDX COD-AB")
+    search_key = models.CharField(
+        max_length=500,
+        blank=True,
+        editable=False,
+        db_index=True,
+        help_text="Phonetically folded name, so a woreda matches whichever "
+        "spelling a visitor types. See core.search.fold.",
+    )
 
     class Meta:
         ordering = ["level", "name_en"]
@@ -45,6 +54,13 @@ class AdminBoundary(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.name_en} ({self.get_level_display()})"
+
+    def save(self, *args, **kwargs):
+        self.search_key = fold_all(self.name_en, self.name_om, self.name_am)
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "search_key" not in update_fields:
+            kwargs["update_fields"] = list(update_fields) + ["search_key"]
+        super().save(*args, **kwargs)
 
 
 class Layer(TimeStampedModel):

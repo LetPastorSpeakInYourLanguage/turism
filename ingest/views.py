@@ -7,10 +7,12 @@ from django.core.files.base import ContentFile
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from core.models import ModerationStatus
 from geodata.models import AdminBoundary, Layer
-from tourism.models import Facility, Site, SiteImage
+from tourism.models import Facility, ImageSource, Site, SiteImage
 
 from . import services
 from .forms import SRID_CHOICES, CRSForm, FacilityQuickForm, FieldMappingForm, SitePhotoUploadForm, SiteQuickForm, UploadForm
@@ -311,8 +313,17 @@ def site_photo_upload(request, pk):
             credit = form.data.get("credit", "")
             has_primary = site.images.filter(is_primary=True).exists()
             for i, f in enumerate(files):
+                # Staff uploads are the survey record itself -- approved on
+                # arrival. Only visitor uploads go through moderation.
                 SiteImage.objects.create(
-                    site=site, image=f, credit=credit, is_primary=(not has_primary and i == 0)
+                    site=site,
+                    image=f,
+                    credit=credit,
+                    is_primary=(not has_primary and i == 0),
+                    source=ImageSource.OFFICIAL,
+                    moderation_status=ModerationStatus.APPROVED,
+                    reviewed_by=request.user,
+                    reviewed_at=timezone.now(),
                 )
             messages.success(request, f"Uploaded {len(files)} photo(s).")
         else:

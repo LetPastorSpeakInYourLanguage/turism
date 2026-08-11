@@ -4,6 +4,7 @@ data-source registry that gives every imported record a paper trail back to
 whichever survey round / document it came from.
 """
 
+from django.conf import settings
 from django.contrib.gis.db import models as gis_models
 from django.db import models
 from django.db.models import Q
@@ -11,11 +12,13 @@ from django.urls import reverse
 from django.utils.text import slugify
 
 from core.models import (
+    ModerationStatus,
     MultilingualNameMixin,
     ProvenanceMixin,
     PublishableMixin,
     TimeStampedModel,
 )
+from core.search import fold_all
 
 
 class DataSource(models.Model):
@@ -97,8 +100,14 @@ class Site(TimeStampedModel, ProvenanceMixin, PublishableMixin, MultilingualName
     An attraction site. `geom` is nullable on purpose: the proposal's Table 2
     lists 47 sites, but only ~17 currently have surveyed coordinates. A site
     should be able to exist -- with its woreda, distances, and description --
-    before someone gets a GPS reading on it. The public portal and API only
-    ever surface sites where `geom` is set AND status is published.
+    before someone gets a GPS reading on it.
+
+    A site may be **published without coordinates**. That reverses the
+    original rule, and it is the point of the whole progressive model: a
+    register entry that is nothing but a name has to be publicly findable,
+    or nobody can ever contribute the pin that gives it a location. What
+    changes with `geom` is only *where* a site appears -- the map endpoint
+    filters `geom__isnull=False`; search, lists and detail pages do not.
     """
 
     slug = models.SlugField(max_length=255, unique=True, blank=True)
@@ -148,15 +157,21 @@ class Site(TimeStampedModel, ProvenanceMixin, PublishableMixin, MultilingualName
     contact_phone = models.CharField(max_length=100, blank=True)
     managing_office = models.CharField(max_length=200, blank=True)
 
+    search_key = models.CharField(
+        max_length=1000,
+        blank=True,
+        editable=False,
+        db_index=True,
+        help_text="Phonetically folded form of every name this site is known by. "
+        "Maintained on save; see core.search.fold.",
+    )
+
     class Meta:
         ordering = ["name_en", "name_om"]
-        constraints = [
-            models.CheckConstraint(
-                condition=Q(geom__isnull=False) | ~Q(status="published"),
-                name="site_published_requires_geom",
-            )
+        indexes = [
+            models.Index(fields=["status"]),
+            models.Index(fields=["status", "geom"], name="site_status_geom_idx"),
         ]
-        indexes = [models.Index(fields=["status"])]
 
     def __str__(self) -> str:
         return self.display_name
@@ -170,6 +185,14 @@ class Site(TimeStampedModel, ProvenanceMixin, PublishableMixin, MultilingualName
                 n += 1
                 slug = f"{base}-{n}"
             self.slug = slug
+        self.search_key = fold_all(
+            self.name_om, self.name_am, self.name_en, self.alt_names or []
+        )
+        # `update_fields` callers (there are several in ingest/) would
+        # otherwise skip the recomputed key.
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "search_key" not in update_fields:
+            kwargs["update_fields"] = list(update_fields) + ["search_key"]
         super().save(*args, **kwargs)
 
     @property
@@ -177,14 +200,83 @@ class Site(TimeStampedModel, ProvenanceMixin, PublishableMixin, MultilingualName
         return self.description_en or self.description_om or self.description_am
 
     def get_absolute_url(self):
-        return reverse("portal:site_detail", kwargs={"slug": self.slug})
+        return f"/en/sites/{self.slug}/"
+
+    # -- progressive enrichment -------------------------------------------
+    #: The checks the completeness ring scores against. Ten of them, so the
+    #: percentage is readable at a glance and one new fact always moves it.
+    COMPLETENESS_CHECKS = (
+        "geom",
+        "description",
+        "images",
+        "category",
+        "distances",
+        "best_season",
+        "visiting",
+        "attributes",
+        "managing_office",
+        "field_verified",
+    )
+
+    def completeness(self) -> int:
+        """
+        How filled-in this record is, 0-100.
+
+        A record is never "incomplete" in a way that blocks anything -- this
+        drives the invitation to contribute, nothing else.
+        """
+        checks = {
+            "geom": self.geom is not None,
+            "description": bool(self.description),
+            "images": self.images.filter(moderation_status=ModerationStatus.APPROVED).exists(),
+            "category": self.category_id is not None,
+            "distances": bool(self.elevation_m or self.dist_addis_km or self.dist_adama_km),
+            "best_season": bool(self.best_season),
+            "visiting": bool(self.entrance_fee or self.opening_hours),
+            "attributes": self.attributes.exists(),
+            "managing_office": bool(self.managing_office),
+            "field_verified": self.verification_status == "field_verified",
+        }
+        return round(sum(checks.values()) / len(checks) * 100)
+
+    def shown_images(self):
+        """
+        The photos an admin has chosen to display, in the order they set.
+
+        There is no cap. Approval decides whether a photo is *allowed*;
+        this decides whether it is *shown*, and the admin can show as many
+        as the place deserves. Falls back to every approved photo when
+        nobody has curated the set yet, so a new site still shows what it
+        has rather than nothing.
+        """
+        approved = self.images.filter(moderation_status=ModerationStatus.APPROVED)
+        shown = list(approved.filter(is_primary=True))
+        return shown or list(approved)
 
 
 def site_image_upload_to(instance, filename):
     return f"sites/{instance.site.slug}/{filename}"
 
 
+class ImageSource(models.TextChoices):
+    OFFICIAL = "official", "Official / survey"
+    VISITOR = "visitor", "Visitor contribution"
+
+
 class SiteImage(TimeStampedModel):
+    """
+    A photo of a site, whoever took it.
+
+    Visitor uploads and survey photos share one table because once a visitor
+    photo is approved it IS a photo of the site -- there's nothing left to
+    distinguish in the data model, only in the credit line.
+
+    Two independent decisions live here, and confusing them is the easy
+    mistake: `moderation_status` is whether a photo may be shown at all,
+    `is_primary` is whether the admin has chosen to show it and `order` is
+    where. Any number may be shown. See `Site.shown_images`.
+    """
+
     site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="images")
     image = models.ImageField(upload_to=site_image_upload_to)
     caption_om = models.CharField(max_length=255, blank=True)
@@ -195,8 +287,31 @@ class SiteImage(TimeStampedModel):
     is_primary = models.BooleanField(default=False)
     order = models.PositiveSmallIntegerField(default=0)
 
+    source = models.CharField(
+        max_length=20, choices=ImageSource.choices, default=ImageSource.OFFICIAL
+    )
+    contributor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="contributed_photos",
+    )
+    moderation_status = models.CharField(
+        max_length=20,
+        choices=ModerationStatus.choices,
+        default=ModerationStatus.PENDING,
+        help_text="Visitor uploads start pending. Staff uploads are approved on save.",
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.TextField(blank=True)
+
     class Meta:
         ordering = ["-is_primary", "order", "id"]
+        indexes = [models.Index(fields=["site", "moderation_status"])]
 
     def __str__(self) -> str:
         return self.caption_en or f"Image for {self.site}"
@@ -204,6 +319,71 @@ class SiteImage(TimeStampedModel):
     @property
     def caption(self) -> str:
         return self.caption_en or self.caption_om or self.caption_am
+
+    @property
+    def credit_line(self) -> str:
+        """What renders under a visitor photo. Empty for official ones --
+        the survey is the default and doesn't need saying."""
+        if self.source != ImageSource.VISITOR:
+            return self.credit
+        if self.contributor and hasattr(self.contributor, "profile"):
+            return f"Photo · {self.contributor.profile.name}"
+        return self.credit or "Photo · visitor"
+
+    def approve(self, reviewer):
+        from django.utils import timezone
+
+        self.moderation_status = ModerationStatus.APPROVED
+        self.reviewed_by = reviewer
+        self.reviewed_at = timezone.now()
+        self.save(update_fields=["moderation_status", "reviewed_by", "reviewed_at"])
+
+    def reject(self, reviewer, note: str = ""):
+        from django.utils import timezone
+
+        self.moderation_status = ModerationStatus.REJECTED
+        self.reviewed_by = reviewer
+        self.reviewed_at = timezone.now()
+        self.review_note = note
+        self.save(
+            update_fields=["moderation_status", "reviewed_by", "reviewed_at", "review_note"]
+        )
+
+
+class SiteAttribute(models.Model):
+    """
+    One open-ended fact about a site.
+
+    The point of the whole progressive model: the field set is not fixed.
+    "Crater diameter: 400 m" and "Camel trekking available: Yes — arranged at
+    the gate" are both legitimate, and neither deserves a schema migration.
+    Keys are multilingual because the label is content, not chrome.
+    """
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="attributes")
+    key_om = models.CharField("Key (Afaan Oromoo)", max_length=120, blank=True)
+    key_am = models.CharField("Key (አማርኛ)", max_length=120, blank=True)
+    key_en = models.CharField("Key (English)", max_length=120)
+    value = models.CharField(max_length=500)
+    icon = models.CharField(
+        max_length=50, blank=True, help_text="Lucide icon name, if one fits. Optional."
+    )
+    order = models.PositiveSmallIntegerField(default=0)
+    source = models.CharField(
+        max_length=20, choices=ImageSource.choices, default=ImageSource.OFFICIAL
+    )
+    contributor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+        indexes = [models.Index(fields=["site", "order"])]
+
+    def __str__(self) -> str:
+        return f"{self.key_en}: {self.value}"
 
 
 class Facility(TimeStampedModel, ProvenanceMixin, PublishableMixin, MultilingualNameMixin):
