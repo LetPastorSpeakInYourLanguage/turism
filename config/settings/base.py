@@ -86,6 +86,8 @@ LOCAL_APPS = [
     "tourism",
     "ingest",
     "analysis",
+    "accounts",
+    "community",
     "portal",
     "api",
 ]
