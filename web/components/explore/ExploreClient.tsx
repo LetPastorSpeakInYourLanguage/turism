@@ -11,6 +11,7 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import AccountMenu from '@/components/auth/AccountMenu';
 import DetailSheet, { PreviewCard } from '@/components/site/DetailSheet';
 import { Blueprint, Glyph } from '@/components/ui/Blueprint';
 import { api } from '@/lib/api';
@@ -172,6 +173,7 @@ export default function ExploreClient({
           <a className="lang-key" href={`/${lang === 'en' ? 'om' : lang === 'om' ? 'am' : 'en'}`}>
             {lang.toUpperCase()}
           </a>
+          <AccountMenu lang={lang} compact />
         </Blueprint>
 
         <div className="chip-row" role="group" aria-label={t('home.filter_category', 'Category')}>
@@ -267,6 +269,14 @@ export default function ExploreClient({
               </button>
             ))
           )}
+
+          <a
+            href={`/${lang}/contribute/place`}
+            className="btn btn-ghost"
+            style={{ display: 'block', textAlign: 'center', margin: 'var(--space-2)' }}
+          >
+            {t('home.suggest_place', "Don't see it? Suggest a new place")}
+          </a>
         </Blueprint>
       )}
 

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import AccountMenu from '@/components/auth/AccountMenu';
 import CommentThread from '@/components/site/CommentThread';
 import { Blueprint, Glyph } from '@/components/ui/Blueprint';
 import { api, ApiError } from '@/lib/api';
@@ -121,6 +122,7 @@ export default async function SitePage({
           East Shewa
         </a>
         <a href={`/${lang}`}>← Back to the map</a>
+        <AccountMenu lang={lang} />
       </header>
 
       <main className="page">
@@ -327,6 +329,9 @@ export default async function SitePage({
               <a className="btn btn-secondary" href={`/${lang}/contribute/edit?site=${site.slug}`}>
                 <Glyph d={UI_GLYPHS.edit} size={15} />
                 Suggest an edit
+              </a>
+              <a className="btn btn-secondary" href={`/${lang}/contribute/facility?near=${site.slug}`}>
+                Suggest a nearby facility
               </a>
               <a className="btn btn-secondary" href={`/${lang}/sites/${site.slug}/download.geojson`}>
                 Download GeoJSON

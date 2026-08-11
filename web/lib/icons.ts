@@ -60,6 +60,8 @@ export const UI_GLYPHS = {
   bookmark: 'M6 3h12v18l-6-4.5L6 21z',
   chevronLeft: 'M15 5l-7 7 7 7',
   chevronRight: 'M9 5l7 7-7 7',
+  user: 'M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8',
+  upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
 } as const;
 
 /** The step of the one steel ramp a category sits on. Mirrors the
