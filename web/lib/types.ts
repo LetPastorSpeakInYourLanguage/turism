@@ -111,6 +111,11 @@ export interface SiteDetail {
   woreda: Woreda | null;
   geom: [number, number] | null;
   elevation_m: number | null;
+  kebele_ganda: string;
+  nearest_town: string;
+  dist_addis_km: number | null;
+  dist_adama_km: number | null;
+  dist_woreda_town_km: number | null;
   best_season: string;
   entrance_fee: string;
   opening_hours: string;
@@ -146,10 +151,59 @@ export interface Comment {
 export interface Session {
   authenticated: boolean;
   username?: string;
+  email?: string;
   name?: string;
   initials?: string;
+  home_town?: string;
   is_staff?: boolean;
   counts?: { photos: number; comments: number; suggestions: number };
+}
+
+/* -- /me/contributions/ --------------------------------------------------
+   The contributor's own view of what they submitted and where it got to. */
+export interface MyPhoto {
+  id: number;
+  site: string;
+  site_slug: string;
+  url: string;
+  status: 'pending' | 'approved' | 'rejected';
+  review_note: string;
+  created_at: string;
+}
+
+export interface MySuggestion {
+  id: number;
+  kind: 'new_place' | 'new_facility' | 'field_edit';
+  kind_label: string;
+  status: 'pending' | 'approved' | 'rejected';
+  status_label: string;
+  field: string;
+  field_label: string;
+  before_value: string;
+  after_value: string;
+  payload: Record<string, unknown>;
+  note: string;
+  review_note: string;
+  created_at: string;
+  reviewed_at: string | null;
+  target_name: string | null;
+  target_slug: string | null;
+}
+
+export interface MyComment {
+  id: number;
+  site: string;
+  site_slug: string;
+  body: string;
+  removed: boolean;
+  removed_reason: string;
+  created_at: string;
+}
+
+export interface MyContributions {
+  photos: MyPhoto[];
+  suggestions: MySuggestion[];
+  comments: MyComment[];
 }
 
 /* -- basemap ------------------------------------------------------------ */

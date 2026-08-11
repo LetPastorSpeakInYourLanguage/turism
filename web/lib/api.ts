@@ -8,6 +8,7 @@ import type {
   Basemap,
   Comment,
   FeatureCollection,
+  MyContributions,
   Session,
   SiteCard,
   SiteDetail,
@@ -102,6 +103,8 @@ export const api = {
     get<{ count: number; results: Comment[] }>(`/sites/${slug}/comments/`),
 
   session: () => get<Session>('/me/'),
+
+  myContributions: () => get<MyContributions>('/me/contributions/'),
 
   /* -- writes ----------------------------------------------------------- */
   postComment: (slug: string, body: string) =>

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { AuthProvider } from '@/lib/auth';
 import { dirFor, isLang, LANG_CODES } from '@/lib/i18n';
 
 import '../globals.css';
@@ -35,7 +36,9 @@ export default async function LangLayout({
 
   return (
     <html lang={lang} dir={dirFor(lang)}>
-      <body>{children}</body>
+      <body>
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   );
 }
