@@ -4,19 +4,34 @@ from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.gis.geos import GEOSGeometry
 from django.core.files.base import ContentFile
+from django.core.paginator import Paginator
+from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from core.models import ModerationStatus
+from core.models import ModerationStatus, PublishStatus, VerificationStatus
 from geodata.models import AdminBoundary, Layer
-from tourism.models import Facility, ImageSource, Site, SiteImage
+from tourism.models import Category, Facility, FacilityType, ImageSource, Site, SiteAttribute, SiteImage
 
 from . import services
-from .forms import SRID_CHOICES, CRSForm, FacilityQuickForm, FieldMappingForm, SitePhotoUploadForm, SiteQuickForm, UploadForm
+from .forms import (
+    SRID_CHOICES,
+    CRSForm,
+    FacilityQuickForm,
+    FieldMappingForm,
+    SiteAttributeForm,
+    SitePhotoUploadForm,
+    SiteQuickForm,
+    SiteRecordForm,
+    UploadForm,
+)
 from .models import BatchStatus, UploadBatch
+
+#: Shared by the data-management list/filter view and its templates.
+DATA_PAGE_SIZE = 25
 
 
 @staff_member_required
@@ -325,9 +340,12 @@ def site_photo_upload(request, pk):
                     reviewed_by=request.user,
                     reviewed_at=timezone.now(),
                 )
-            messages.success(request, f"Uploaded {len(files)} photo(s).")
-        else:
+            if not _wants_json(request):
+                messages.success(request, f"Uploaded {len(files)} photo(s).")
+        elif not _wants_json(request):
             messages.warning(request, "No files were selected.")
+    if _wants_json(request):
+        return _site_fragment_response(request, site)
     return redirect("ingest:site_edit", pk=pk)
 
 
@@ -336,6 +354,9 @@ def site_photo_upload(request, pk):
 def site_photo_delete(request, pk, image_id):
     image = get_object_or_404(SiteImage, pk=image_id, site_id=pk)
     image.delete()
+    site = image.site
+    if _wants_json(request):
+        return _site_fragment_response(request, site)
     messages.success(request, "Photo removed.")
     return redirect("ingest:site_edit", pk=pk)
 
@@ -346,6 +367,8 @@ def site_photo_set_primary(request, pk, image_id):
     site = get_object_or_404(Site, pk=pk)
     site.images.update(is_primary=False)
     site.images.filter(pk=image_id).update(is_primary=True)
+    if _wants_json(request):
+        return _site_fragment_response(request, site)
     return redirect("ingest:site_edit", pk=pk)
 
 
@@ -379,6 +402,241 @@ def facility_edit(request, pk):
     else:
         form = FacilityQuickForm(instance=facility)
     return render(request, "ingest/facility_form.html", {"form": form, "is_new": False, "obj": facility})
+
+
+# ---------------------------------------------------------------------------
+# Data management: the table-first CRUD surface at /manage/data/.
+#
+# Distinct from the QA queue (problem-focused subsets: missing geom,
+# unverified, flagged) and the map editor (spatial placement/dragging) --
+# this is "see everything, filter, search, edit or remove any record,
+# without leaving the page." Add/edit open in a modal on this same page;
+# the fragment views below render just the form, not a full page, and
+# respond with JSON when asked to (X-Requested-With: fetch) so the modal's
+# JS can submit without a full navigation.
+# ---------------------------------------------------------------------------
+def _wants_json(request) -> bool:
+    return request.headers.get("X-Requested-With") == "fetch"
+
+
+def _site_fragment_response(request, site, status=200):
+    """Re-render the edit modal's contents in place -- used after a
+    sub-action (photo upload/delete/set-primary, a fact added or removed)
+    that should refresh what's on screen without closing the modal."""
+    return render(
+        request,
+        "ingest/_site_form_fragment.html",
+        {"form": SiteRecordForm(instance=site), "obj": site, "attribute_form": SiteAttributeForm()},
+        status=status,
+    )
+
+
+@staff_member_required
+def data_management(request):
+    record_type = request.GET.get("type", "sites")
+    if record_type not in ("sites", "facilities"):
+        record_type = "sites"
+
+    q = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "")
+    verification = request.GET.get("verification", "")
+    woreda = request.GET.get("woreda", "")
+    taxonomy = request.GET.get("taxonomy", "")  # category (sites) / facility type (facilities)
+    has_geom = request.GET.get("has_geom", "")
+
+    if record_type == "sites":
+        qs = Site.objects.select_related("category", "woreda").annotate(
+            photo_count=Count(
+                "images", filter=Q(images__moderation_status=ModerationStatus.APPROVED), distinct=True
+            )
+        )
+        if taxonomy:
+            qs = qs.filter(category_id=taxonomy)
+        if has_geom == "yes":
+            qs = qs.filter(geom__isnull=False)
+        elif has_geom == "no":
+            qs = qs.filter(geom__isnull=True)
+        taxonomy_options = Category.objects.all()
+
+        if q:
+            from core.search import fold
+
+            condition = Q(name_en__icontains=q) | Q(name_om__icontains=q) | Q(name_am__icontains=q)
+            tokens = [t for t in fold(q).split() if t]
+            if tokens:
+                phonetic = Q()
+                for token in tokens:
+                    phonetic &= Q(search_key__contains=token)
+                condition |= phonetic
+            qs = qs.filter(condition).distinct()
+    else:
+        qs = Facility.objects.select_related("type", "woreda")
+        if taxonomy:
+            qs = qs.filter(type_id=taxonomy)
+        taxonomy_options = FacilityType.objects.all()
+
+        if q:
+            qs = qs.filter(
+                Q(name_en__icontains=q) | Q(name_om__icontains=q) | Q(name_am__icontains=q)
+            ).distinct()
+
+    if status:
+        qs = qs.filter(status=status)
+    if verification:
+        qs = qs.filter(verification_status=verification)
+    if woreda:
+        qs = qs.filter(woreda_id=woreda)
+
+    # Explicit despite both models declaring the same Meta.ordering --
+    # annotate()/distinct() upstream can otherwise leave the paginator
+    # unsure the queryset is ordered, and pagination across an unordered
+    # queryset can shuffle rows between pages.
+    qs = qs.order_by("name_en", "name_om")
+
+    paginator = Paginator(qs, DATA_PAGE_SIZE)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    qs_params = request.GET.copy()
+    qs_params.pop("page", None)
+    qs_prefix = qs_params.urlencode()
+    if qs_prefix:
+        qs_prefix += "&"
+
+    return render(
+        request,
+        "ingest/data_management.html",
+        {
+            "type": record_type,
+            "page_obj": page_obj,
+            "qs_prefix": qs_prefix,
+            "q": q,
+            "status": status,
+            "verification": verification,
+            "woreda": woreda,
+            "taxonomy": taxonomy,
+            "has_geom": has_geom,
+            "taxonomy_options": taxonomy_options,
+            "woredas": AdminBoundary.objects.filter(level="woreda").order_by("name_en"),
+            "status_choices": PublishStatus.choices,
+            "verification_choices": VerificationStatus.choices,
+            "total_count": paginator.count,
+        },
+    )
+
+
+@staff_member_required
+def site_form_fragment(request, pk=None):
+    site = get_object_or_404(Site, pk=pk) if pk else None
+
+    if request.method == "POST":
+        form = SiteRecordForm(request.POST, instance=site)
+        if form.is_valid():
+            obj = form.save(commit=False)
+            if site is None:
+                obj.created_by = request.user
+            obj.updated_by = request.user
+            obj.save()
+            if _wants_json(request):
+                return JsonResponse({"ok": True, "id": obj.pk, "name": obj.display_name})
+            messages.success(request, f'Saved "{obj.display_name}".')
+            return redirect(f"{reverse('ingest:data_management')}?type=sites")
+        if _wants_json(request):
+            return render(
+                request,
+                "ingest/_site_form_fragment.html",
+                {"form": form, "obj": site, "attribute_form": SiteAttributeForm() if site else None},
+                status=400,
+            )
+    else:
+        form = SiteRecordForm(instance=site)
+
+    return render(
+        request,
+        "ingest/_site_form_fragment.html",
+        {
+            "form": form,
+            "obj": site,
+            "attribute_form": SiteAttributeForm() if site else None,
+        },
+    )
+
+
+@staff_member_required
+@require_POST
+def site_delete(request, pk):
+    site = get_object_or_404(Site, pk=pk)
+    name = site.display_name
+    site.delete()
+    if _wants_json(request):
+        return JsonResponse({"ok": True})
+    messages.success(request, f'Deleted "{name}".')
+    return redirect(f"{reverse('ingest:data_management')}?type=sites")
+
+
+@staff_member_required
+@require_POST
+def site_attribute_create(request, pk):
+    site = get_object_or_404(Site, pk=pk)
+    form = SiteAttributeForm(request.POST)
+    if form.is_valid():
+        attr = form.save(commit=False)
+        attr.site = site
+        attr.contributor = request.user
+        attr.save()
+    elif not _wants_json(request):
+        messages.error(request, "Could not add that fact -- a key and a value are both required.")
+
+    if _wants_json(request):
+        return _site_fragment_response(request, site, status=200 if form.is_valid() else 400)
+    return redirect("ingest:site_form_edit", pk=pk)
+
+
+@staff_member_required
+@require_POST
+def site_attribute_delete(request, pk, attr_pk):
+    site = get_object_or_404(Site, pk=pk)
+    site.attributes.filter(pk=attr_pk).delete()
+    if _wants_json(request):
+        return _site_fragment_response(request, site)
+    return redirect("ingest:site_form_edit", pk=pk)
+
+
+@staff_member_required
+def facility_form_fragment(request, pk=None):
+    facility = get_object_or_404(Facility, pk=pk) if pk else None
+
+    if request.method == "POST":
+        form = FacilityQuickForm(request.POST, instance=facility)
+        if form.is_valid():
+            obj = form.save(commit=False)
+            if facility is None:
+                obj.created_by = request.user
+            obj.updated_by = request.user
+            obj.save()
+            if _wants_json(request):
+                return JsonResponse({"ok": True, "id": obj.pk, "name": obj.display_name})
+            messages.success(request, f'Saved "{obj.display_name}".')
+            return redirect(f"{reverse('ingest:data_management')}?type=facilities")
+        if _wants_json(request):
+            return render(
+                request, "ingest/_facility_form_fragment.html", {"form": form, "obj": facility}, status=400
+            )
+    else:
+        form = FacilityQuickForm(instance=facility)
+
+    return render(request, "ingest/_facility_form_fragment.html", {"form": form, "obj": facility})
+
+
+@staff_member_required
+@require_POST
+def facility_delete(request, pk):
+    facility = get_object_or_404(Facility, pk=pk)
+    name = facility.display_name
+    facility.delete()
+    if _wants_json(request):
+        return JsonResponse({"ok": True})
+    messages.success(request, f'Deleted "{name}".')
+    return redirect(f"{reverse('ingest:data_management')}?type=facilities")
 
 
 @staff_member_required

@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.gis.geos import Point
 
 from geodata.models import AdminLevel
-from tourism.models import Category, DataSource, Facility, FacilityType, Site
+from tourism.models import Category, DataSource, Facility, FacilityType, Site, SiteAttribute
 
 from .models import ImportTarget
 
@@ -192,6 +192,7 @@ class FacilityQuickForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["type"].queryset = FacilityType.objects.all()
+        self.fields["woreda"].required = False
         if self.instance and self.instance.pk and self.instance.geom:
             self.fields["latitude"].initial = self.instance.geom.y
             self.fields["longitude"].initial = self.instance.geom.x
@@ -202,3 +203,61 @@ class FacilityQuickForm(forms.ModelForm):
         if commit:
             obj.save()
         return obj
+
+
+# ---------------------------------------------------------------------------
+# Data management -- the full-detail CRUD form behind /manage/data/.
+#
+# Deliberately not SiteQuickForm: that form exists for the map editor, where
+# a coordinate is inherent to the interaction (you got there by clicking the
+# map). Here, location is optional -- a site may be nothing but a name, by
+# design (see Site's docstring) -- and every field a staff member might
+# actually need to audit or correct is present, not just the quick set.
+# ---------------------------------------------------------------------------
+class SiteRecordForm(forms.ModelForm):
+    latitude = forms.FloatField(
+        min_value=-90, max_value=90, required=False,
+        help_text="Leave both blank if this place hasn't been located yet.",
+    )
+    longitude = forms.FloatField(min_value=-180, max_value=180, required=False)
+
+    class Meta:
+        model = Site
+        fields = [
+            "name_om", "name_en", "name_am", "category", "woreda", "kebele_ganda",
+            "nearest_town", "elevation_m", "dist_addis_km", "dist_adama_km",
+            "dist_woreda_town_km", "description_om", "description_en", "description_am",
+            "history", "best_season", "entrance_fee", "opening_hours",
+            "contact_name", "contact_phone", "managing_office", "status",
+            "verification_status", "coordinate_confidence",
+        ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["category"].queryset = Category.objects.all()
+        self.fields["category"].required = False
+        self.fields["woreda"].required = False
+        if self.instance and self.instance.pk and self.instance.geom:
+            self.fields["latitude"].initial = self.instance.geom.y
+            self.fields["longitude"].initial = self.instance.geom.x
+
+    def clean(self):
+        cleaned = super().clean()
+        lat, lon = cleaned.get("latitude"), cleaned.get("longitude")
+        if (lat is None) != (lon is None):
+            raise forms.ValidationError("Give both latitude and longitude, or leave both blank.")
+        return cleaned
+
+    def save(self, commit=True):
+        obj = super().save(commit=False)
+        lat, lon = self.cleaned_data.get("latitude"), self.cleaned_data.get("longitude")
+        obj.geom = Point(lon, lat, srid=4326) if lat is not None and lon is not None else None
+        if commit:
+            obj.save()
+        return obj
+
+
+class SiteAttributeForm(forms.ModelForm):
+    class Meta:
+        model = SiteAttribute
+        fields = ["key_en", "key_om", "key_am", "value", "icon"]

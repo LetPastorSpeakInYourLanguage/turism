@@ -29,4 +29,18 @@ urlpatterns = [
     path("facilities/new/", views.facility_create, name="facility_create"),
     path("facilities/<int:pk>/edit/", views.facility_edit, name="facility_edit"),
     path("facilities/<int:pk>/move/", views.facility_move, name="facility_move"),
+    # Data management: table-first CRUD, in a modal, at /manage/data/
+    path("data/", views.data_management, name="data_management"),
+    path("data/sites/new/", views.site_form_fragment, name="site_form_new"),
+    path("data/sites/<int:pk>/edit/", views.site_form_fragment, name="site_form_edit"),
+    path("data/sites/<int:pk>/delete/", views.site_delete, name="site_delete"),
+    path("data/sites/<int:pk>/attributes/", views.site_attribute_create, name="site_attribute_create"),
+    path(
+        "data/sites/<int:pk>/attributes/<int:attr_pk>/delete/",
+        views.site_attribute_delete,
+        name="site_attribute_delete",
+    ),
+    path("data/facilities/new/", views.facility_form_fragment, name="facility_form_new"),
+    path("data/facilities/<int:pk>/edit/", views.facility_form_fragment, name="facility_form_edit"),
+    path("data/facilities/<int:pk>/delete/", views.facility_delete, name="facility_delete"),
 ]
