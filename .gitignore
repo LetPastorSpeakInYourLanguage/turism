@@ -14,9 +14,22 @@ media/
 .coverage
 htmlcov/
 
+# Next.js app
+web/node_modules/
+web/.next/
+web/out/
+web/.env*.local
+web/tsconfig.tsbuildinfo
+# Copied from static/industry/ on every dev start and build — never edited
+# there, so never committed. See web/scripts/sync-design-system.mjs.
+web/app/vendor/
+
 .vscode/
 .idea/
 *.swp
+
+# Per-developer Claude Code permissions, not shared config.
+.claude/settings.local.json
 
 # Large / raw source data — kept locally, not in version control.
 data/reference/**/*.docx
