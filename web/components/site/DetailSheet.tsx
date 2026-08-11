@@ -157,7 +157,24 @@ export default function DetailSheet({
       ) : (
         <>
           {/* -- carousel -------------------------------------------------- */}
-          <div className="carousel">
+          <div
+            className="carousel"
+            {...(!isDesktop
+              ? {
+                  onPointerDown: (event: React.PointerEvent) => {
+                    // The nav arrows/dots sit on top of the photo and need
+                    // their own clicks -- only the photo itself drags the
+                    // sheet, matching the grab handle below.
+                    if ((event.target as HTMLElement).closest('button')) return;
+                    onPointerDown(event);
+                  },
+                  onPointerMove,
+                  onPointerUp,
+                  onPointerCancel: onPointerUp,
+                }
+              : {})}
+            style={!isDesktop ? { touchAction: 'none', cursor: 'grab' } : undefined}
+          >
             <div
               className={`carousel-frame${current ? '' : ' is-empty'}`}
               style={current ? { backgroundImage: `url("${current.url}")` } : undefined}

@@ -41,6 +41,8 @@ const GROUNDS: { key: Ground; label: string }[] = [
   { key: 'night', label: 'NIGHT' },
 ];
 
+const GROUND_STORAGE_KEY = 'east-shewa:ground';
+
 interface Props {
   lang: string;
   basemap: Basemap;
@@ -68,6 +70,18 @@ export default function ExploreClient({
   const [detail, setDetail] = useState<SiteDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [ground, setGround] = useState<Ground>('plan');
+
+  // Remembered across visits (a fresh mount of this component -- e.g.
+  // navigating to a site's full page and back -- would otherwise always
+  // reset to 'plan'). Read after mount, not in the initializer, so the
+  // server-rendered and first-client-rendered HTML still match.
+  useEffect(() => {
+    const saved = window.localStorage.getItem(GROUND_STORAGE_KEY);
+    if (saved === 'plan' || saved === 'terrain' || saved === 'night') setGround(saved);
+  }, []);
+  useEffect(() => {
+    window.localStorage.setItem(GROUND_STORAGE_KEY, ground);
+  }, [ground]);
 
   const t = useCallback(
     (key: string, fallback: string) => strings[key] ?? fallback,
