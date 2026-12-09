@@ -1,29 +1,19 @@
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
+# Dependencies and builds
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
 
+# Local settings and secrets (see .env.example)
 .env
-db.sqlite3
-staticfiles/
-media/
-!media/.gitkeep
+.env*.local
+.vercel/
 
-.pytest_cache/
-.coverage
-htmlcov/
+# Photos uploaded in local development (production photos live in Vercel Blob)
+public/uploads/
 
-# Next.js app
-web/node_modules/
-web/.next/
-web/out/
-web/.env*.local
-web/tsconfig.tsbuildinfo
-# Copied from static/industry/ on every dev start and build — never edited
-# there, so never committed. See web/scripts/sync-design-system.mjs.
-web/app/vendor/
-
+# Editors
 .vscode/
 .idea/
 *.swp
@@ -31,9 +21,11 @@ web/app/vendor/
 # Per-developer Claude Code permissions, not shared config.
 .claude/settings.local.json
 
-# Large / raw source data — kept locally, not in version control.
+# Large / raw / private source material — kept locally, never in this public repository.
 data/reference/**/*.docx
 data/reference/**/*.xlsx
+data/reference/**/*.pdf
+data/reference/**/*.zip
 data/reference/**/*.jpg
 data/reference/**/*.jpeg
 data/reference/**/*.png
@@ -43,3 +35,4 @@ data/reference/**/*.wdp
 data/reference/extracted_photos/
 data/downloads/
 backups/
+exports/

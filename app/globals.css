@@ -1,0 +1,646 @@
+/* App styles on top of the Industry design system.
+
+   The design system lives in `styles/` (see styles/README.industry.md).
+   Everything below is composition: layout for this app's screens, and the
+   satellite map and its markers.
+
+   The rules the system sets and this file must not break: square corners,
+   hairline borders, cards as transparent line drawings, and the solid
+   accent primary button as the only filled object. */
+
+@import '../styles/industry.css';
+@import '../styles/east-shewa.css';
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+/* ══ The map ═════════════════════════════════════════════════════════════
+   Satellite imagery under round markers. One dark fill for every marker,
+   white ring and white glyph, so they read on any ground colour; the glyph
+   carries the category. */
+.sat-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0; /* own stacking context: Leaflet panes sit at z 400+ */
+  isolation: isolate;
+  background: #1d2a22; /* close to the imagery's own colour while tiles load */
+}
+.sat-map {
+  position: absolute;
+  inset: 0;
+}
+.sat-map .leaflet-control-attribution {
+  font-size: 10px;
+  background: rgba(255, 255, 255, 0.72);
+}
+.sat-map .leaflet-bottom.leaflet-right {
+  bottom: 140px;
+}
+
+.sat-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  color: #fff;
+  background: var(--color-accent-800);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.15s ease-out;
+}
+.sat-marker.is-preview {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.45), 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.sat-marker.is-selected {
+  border-width: 3px;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.5), 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.leaflet-marker-icon:focus-visible .sat-marker {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sat-marker {
+    transition: none;
+  }
+}
+
+.sat-locate {
+  position: absolute;
+  right: 10px;
+  bottom: 220px;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  cursor: pointer;
+  color: #222;
+  background: #fff;
+  border: 2px solid rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+  background-clip: padding-box;
+}
+.sat-locate:hover {
+  background: #f4f4f4;
+}
+
+/* ══ Explore chrome ══════════════════════════════════════════════════════ */
+.explore {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.explore-top {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  padding: var(--space-3) var(--space-3) 0;
+  pointer-events: none;
+}
+.explore-top > * {
+  pointer-events: auto;
+}
+
+.search-pill {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  /* Full width on a phone, a proper search-bar width on anything wider --
+     not the edge-to-edge span that reads as a form field rather than a
+     search box once the viewport passes tablet width. */
+  width: min(480px, 100%);
+  height: 46px;
+  padding: 0 var(--space-3);
+  margin: 0 auto;
+}
+.search-pill input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  color: var(--color-text);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.search-pill .lang-key {
+  flex: none;
+  height: 26px;
+  padding: 0 var(--space-2);
+  font-family: var(--font-heading);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  color: var(--color-text);
+  background: transparent;
+  border: 1px solid var(--color-divider);
+}
+
+.chip-row {
+  display: flex;
+  gap: var(--space-1);
+  width: min(880px, 100%);
+  margin: var(--space-2) auto 0;
+  padding-bottom: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.chip-row::-webkit-scrollbar {
+  display: none;
+}
+.chip {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  height: 30px;
+  padding: 0 var(--space-3);
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-bg) 84%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--color-divider);
+}
+.chip .count {
+  font-size: 11px;
+  opacity: 0.6;
+}
+.chip[aria-pressed='true'] {
+  color: var(--color-bg);
+  background: var(--tone, var(--color-accent));
+  border-color: transparent;
+}
+.chip[aria-pressed='true'] .count {
+  opacity: 0.8;
+}
+
+/* ── Search results ──────────────────────────────────────────────────── */
+.results-panel {
+  position: absolute;
+  top: 104px;
+  right: var(--space-3);
+  bottom: 96px;
+  left: var(--space-3);
+  z-index: 25;
+  /* Matches the search pill above it rather than the viewport -- a results
+     list that spans a wide desktop screen edge to edge reads as a page,
+     not as what you get when you type into a search box. */
+  width: min(480px, 100%);
+  margin: 0 auto;
+  overflow: auto;
+  animation: rise 0.18s ease-out both;
+}
+.results-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  font-family: var(--font-heading);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
+  border-bottom: 1px solid var(--color-divider);
+}
+.result-row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+  cursor: pointer;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+.result-row:hover {
+  background: color-mix(in srgb, var(--color-text) 5%, transparent);
+}
+.result-thumb {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  background-size: cover;
+  background-position: center;
+  border: 1px solid var(--color-divider);
+}
+.result-thumb.is-empty {
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--color-text) 8%, transparent),
+    color-mix(in srgb, var(--color-text) 8%, transparent) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+}
+.result-name {
+  display: block;
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  font-size: 18px;
+  line-height: 1.15;
+}
+.result-alt {
+  display: block;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
+}
+.result-meta {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 11px;
+  color: color-mix(in srgb, var(--color-text) 65%, transparent);
+}
+.tone-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  background: var(--tone, var(--cat-default));
+}
+
+/* ── Preview card (the hover moment) ─────────────────────────────────── */
+.preview-card {
+  position: absolute;
+  right: var(--space-4);
+  bottom: 116px;
+  left: var(--space-4);
+  z-index: 18;
+  display: flex;
+  max-width: 520px;
+  margin: 0 auto;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: start;
+  animation: rise 0.18s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.preview-img {
+  flex: none;
+  align-self: stretch;
+  width: 116px;
+  background-size: cover;
+  background-position: center;
+  animation: ken 9s ease-in-out infinite alternate;
+}
+.preview-img.is-empty {
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--color-text) 7%, transparent),
+    color-mix(in srgb, var(--color-text) 7%, transparent) 5px,
+    transparent 5px,
+    transparent 10px
+  );
+}
+.preview-body {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-3);
+}
+.preview-name {
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  font-size: 21px;
+  line-height: 1.1;
+}
+.preview-hook {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-wrap: pretty;
+  color: color-mix(in srgb, var(--color-text) 70%, transparent);
+}
+
+/* ── Detail sheet ────────────────────────────────────────────────────── */
+/* Mobile: rises from the bottom, dragged between three snap heights (see
+   DetailSheet.tsx). Desktop: a real left sidebar that slides in and out on
+   `transform: translateX`, no drag. Which one renders is decided in JS
+   (`useIsDesktop`) because the two need different pointer-event wiring, not
+   just different CSS -- a media query alone can't turn off a drag handler. */
+.sheet {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--color-bg);
+  border-top: 1px solid color-mix(in srgb, var(--color-text) 40%, transparent);
+  box-shadow: 0 -14px 40px color-mix(in srgb, var(--color-text) 22%, transparent);
+}
+.sheet.sheet-desktop {
+  top: 0;
+  right: auto;
+  bottom: 0;
+  width: 420px;
+  max-width: 86vw;
+  height: 100%;
+  border-top: 0;
+  border-inline-end: 1px solid color-mix(in srgb, var(--color-text) 40%, transparent);
+  box-shadow: 14px 0 40px color-mix(in srgb, var(--color-text) 18%, transparent);
+  transition: transform 0.28s cubic-bezier(0.2, 0.75, 0.3, 1);
+}
+.sheet-desktop-head {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: var(--space-2) var(--space-2) 0;
+}
+.sheet-grab {
+  flex: none;
+  /* The pill itself stays slim; the hit area is a real touch target (~44px)
+     so a thumb reliably catches the drag instead of missing a 13px strip. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: var(--space-2) 0;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.sheet-grab span {
+  display: block;
+  width: 42px;
+  height: 3px;
+  margin: 0 auto;
+  background: color-mix(in srgb, var(--color-text) 35%, transparent);
+}
+.sheet-scroll {
+  flex: 1;
+  padding: 0 var(--space-4) var(--space-8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.carousel {
+  position: relative;
+  flex: none;
+}
+.carousel-frame {
+  height: 238px;
+  background-size: cover;
+  background-position: center;
+  animation: ken 14s ease-in-out infinite alternate;
+}
+.carousel-frame.is-empty {
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--color-text) 7%, transparent),
+    color-mix(in srgb, var(--color-text) 7%, transparent) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+}
+.carousel-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(11, 19, 27, 0.86), rgba(11, 19, 27, 0) 58%);
+}
+.carousel-nav {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+  color: #eef2f6;
+  background: rgba(11, 19, 27, 0.55);
+  border: 1px solid rgba(233, 240, 246, 0.3);
+  transform: translateY(-50%);
+}
+.carousel-nav.prev {
+  inset-inline-start: 8px;
+}
+.carousel-nav.next {
+  inset-inline-end: 8px;
+}
+.carousel-counter {
+  position: absolute;
+  top: 9px;
+  inset-inline-end: 9px;
+  padding: 2px 7px;
+  font-family: var(--font-heading);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: #eef2f6;
+  background: rgba(11, 19, 27, 0.6);
+  border: 1px solid rgba(233, 240, 246, 0.25);
+}
+.carousel-caption {
+  position: absolute;
+  bottom: 12px;
+  inset-inline-start: 12px;
+  inset-inline-end: 12px;
+  color: #fff;
+}
+.carousel-title {
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  font-size: 32px;
+  line-height: 1;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.5);
+}
+.carousel-dots {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.carousel-dots i {
+  display: block;
+  width: 6px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.45);
+  transition: width 0.2s;
+}
+.carousel-dots i.on {
+  width: 18px;
+  background: #fff;
+}
+.credit-chip {
+  position: absolute;
+  bottom: 52px;
+  inset-inline-start: 12px;
+  padding: 3px 7px;
+  font-size: 11px;
+  color: #dce6ee;
+  background: rgba(11, 19, 27, 0.62);
+  border: 1px solid rgba(233, 240, 246, 0.25);
+}
+
+/* ── Facts grid: renders whatever it is given ────────────────────────── */
+.section-label {
+  margin-bottom: var(--space-2);
+  font-family: var(--font-heading);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
+}
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: var(--color-divider);
+  border: 1px solid var(--color-divider);
+}
+.fact {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg);
+}
+.fact.is-wide {
+  grid-column: span 2;
+}
+.fact-key {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 10.5px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
+}
+.fact-value {
+  margin-top: 3px;
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  font-size: 17px;
+  line-height: 1.2;
+  text-wrap: pretty;
+}
+
+/* ── Nearby strip and actions ────────────────────────────────────────── */
+.strip {
+  display: flex;
+  gap: var(--space-2);
+  padding-bottom: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.strip::-webkit-scrollbar {
+  display: none;
+}
+.strip-card {
+  flex: none;
+  width: 140px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-divider);
+}
+.strip-dist {
+  margin-top: 3px;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  color: var(--color-accent-700);
+}
+
+.action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+
+/* ── Skeletons ───────────────────────────────────────────────────────── */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-text) 6%, transparent) 25%,
+    color-mix(in srgb, var(--color-text) 12%, transparent) 50%,
+    color-mix(in srgb, var(--color-text) 6%, transparent) 75%
+  );
+  background-size: 600px 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+
+@keyframes ken {
+  from {
+    transform: scale(1.04) translate(0, 0);
+  }
+  to {
+    transform: scale(1.14) translate(-2%, -2%);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: -260px 0;
+  }
+  to {
+    background-position: 340px 0;
+  }
+}
+
+/* ══ Reading pages (site detail) ══════════════════════════════════ */
+.page {
+  max-width: 1120px;
+  padding: var(--space-6) var(--space-4) var(--space-8);
+  margin: 0 auto;
+}
+.hero-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: var(--space-2);
+  height: 420px;
+}
+.hero-grid > *:first-child {
+  grid-row: span 2;
+}
+.hero-plate {
+  background-size: cover;
+  background-position: center;
+}
+@media (max-width: 720px) {
+  .hero-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr;
+    height: 280px;
+  }
+  .hero-grid > *:not(:first-child) {
+    display: none;
+  }
+  .facts {
+    grid-template-columns: 1fr;
+  }
+  .fact.is-wide {
+    grid-column: span 1;
+  }
+}
