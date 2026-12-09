@@ -5,7 +5,7 @@ import { DIRECTION, LOCATION_QUALITY, STATUS, VERIFICATION, WET_SEASON } from '@
    domains. WGS 84 longitude/latitude (RFC 7946), plus UTM 37N metres.
 
    Sites and services: the register, meaning everything except archived records
-   and OpenStreetMap drafts nobody has saved yet (those have no code). Roads:
+   and OpenStreetMap records nobody has saved yet (those have no code). Roads:
    every road that is not archived, as in the packages sent so far. Guarded by
    the middleware. */
 
@@ -30,7 +30,7 @@ const fit = (text: string) => {
 const orNull = (v: unknown) => (v === '' || v === undefined ? null : v);
 const nameOf = (r: Record<string, string>) => r.name_en || r.name_om || r.name_am || null;
 
-const REGISTER = sql`t.status <> 'archived' and not (t.status = 'draft' and t.osm_id <> '' and t.code is null)`;
+const REGISTER = sql`t.status <> 'archived' and not (t.osm_id <> '' and t.code is null)`;
 
 // The woreda the geometry lies in, else the one the record is filed under.
 const WOREDA = sql`

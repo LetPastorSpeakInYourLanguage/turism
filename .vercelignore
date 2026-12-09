@@ -1,0 +1,11 @@
+# Never upload to Vercel: private material, backups, local settings and photos.
+.env*
+!.env.example
+backups/
+data/
+exports/
+public/uploads/
+tests/
+.claude/
+node_modules/
+.next/

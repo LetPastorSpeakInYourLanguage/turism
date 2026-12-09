@@ -1,5 +1,5 @@
 /* Functional checks against a running app (proposal §3.11: map layers load,
-   queries return the right records, drafts stay private, the admin is locked).
+   queries return the right records, archived records stay private, the admin is locked).
    Start the app first, then:  BASE_URL=http://localhost:3000 npm test */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -31,8 +31,8 @@ test('a published site has its detail, with nearby services in km', { skip }, as
   for (const f of site.nearby_facilities) assert.ok(f.distance_km <= 10);
 });
 
-test('a draft site is not public', { skip }, async () => {
-  assert.equal((await get('/api/sites/lake-babogaya?lang=en')).status, 404);
+test('an archived site is not public', { skip }, async () => {
+  assert.equal((await get('/api/sites/hara-qooqaa?lang=en')).status, 404);
 });
 
 test('the admin and the GIS export need the admin session', { skip }, async () => {

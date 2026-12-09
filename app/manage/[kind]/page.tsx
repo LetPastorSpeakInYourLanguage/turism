@@ -135,7 +135,7 @@ function Overview({ kind, needs }: { kind: Kind; needs: Record<string, number> }
       <h2 style={{ fontSize: 18 }}>Data for the GIS team</h2>
       <p className="help" style={{ marginBottom: 'var(--space-3)' }}>
         GeoJSON in WGS 84 with the register codes. Includes drafts and leaves out archived records.
-        Sites and services also leave out OpenStreetMap drafts nobody has saved yet.
+        Sites and services also leave out OpenStreetMap records nobody has saved yet (they have no code).
       </p>
       <p className="pl-exports">
         <a href="/manage/export/sites" download>Tourist_Sites.geojson</a>
