@@ -41,6 +41,11 @@ export const FACILITY_GLYPHS: Record<string, string> = {
   train: 'M6 3h12v11H6zM6 14l-2 6M18 14l2 6M9 18h6',
   retail: 'M3 9h18l-2 11H5zM8 9l2-6M16 9l-2-6',
   basket: 'M3 9h18l-2 11H5zM8 9l2-6M16 9l-2-6',
+  utensils: 'M7 3v8a3 3 0 006 0V3M10 11v10M17 3c-1.5 2-2 4-2 6h4c0-2-.5-4-2-6zM17 9v12',
+  'shopping-cart': 'M3 4h2l2.5 11h11L21 7H6.2M9 20a1 1 0 100-2 1 1 0 000 2zM18 20a1 1 0 100-2 1 1 0 000 2z',
+  parking: 'M5 3h14v18H5zM10 17V7h3a3 3 0 010 6h-3',
+  antenna: 'M12 10v11M8 21h8M8.5 6.5a5 5 0 017 0M5.5 3.5a9 9 0 0113 0M12 10a1 1 0 100-2 1 1 0 000 2z',
+  'ev-charge': 'M5 20V5a1 1 0 011-1h7a1 1 0 011 1v15M4 20h11M10 7l-2 4h3l-2 4M17 8l2 2v7a2 2 0 01-4 0',
   other: 'M12 3a9 9 0 100 18 9 9 0 000-18',
 };
 
@@ -62,6 +67,13 @@ export const UI_GLYPHS = {
   chevronRight: 'M9 5l7 7-7 7',
   user: 'M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8',
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
+  home: 'M4 4h6M4 4v6M20 4h-6M20 4v6M4 20h6M4 20v-6M20 20h-6M20 20v-6',
+  route: 'M6 19a2 2 0 100-4 2 2 0 000 4zM18 9a2 2 0 100-4 2 2 0 000 4zM6 15V9a4 4 0 014-4h2M18 9v6a4 4 0 01-4 4h-2',
+  phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2',
+  chevronDown: 'M6 9l6 6 6-6',
+  trash: 'M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3',
+  layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
+  navigate: 'M3 11l18-8-8 18-2-8z',
 } as const;
 
 /** The step of the one steel ramp a category sits on. Mirrors the
@@ -88,8 +100,13 @@ export function toneFor(categorySlug: string | null | undefined): string {
   return CATEGORY_TONE[categorySlug] ?? 'var(--cat-default)';
 }
 
+/** A site category's or a facility type's glyph, by its `icon` key. */
 export function glyphFor(icon: string | null | undefined): string {
-  return CATEGORY_GLYPHS[icon ?? ''] ?? CATEGORY_GLYPHS.mountain;
+  return CATEGORY_GLYPHS[icon ?? ''] ?? FACILITY_GLYPHS[icon ?? ''] ?? CATEGORY_GLYPHS.mountain;
+}
+
+export function serviceGlyph(icon: string | null | undefined): string {
+  return FACILITY_GLYPHS[icon ?? ''] ?? FACILITY_GLYPHS.other;
 }
 
 /** An inline SVG string, for markers built as raw DOM outside React. */

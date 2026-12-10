@@ -4,7 +4,7 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { FIELDS, isKind, TABLE, type Kind } from '@/lib/admin';
+import { FIELDS, getPhotos, getRecord, isKind, TABLE, type Kind } from '@/lib/admin';
 import { PLACES_TAG } from '@/lib/data';
 import { sql } from '@/lib/db';
 import { createSessionValue, isAdminPassword, isValidSession, SESSION_COOKIE, SESSION_DAYS } from '@/lib/session';
@@ -20,6 +20,34 @@ async function requireAdmin() {
 
 function refresh() {
   revalidateTag(PLACES_TAG);
+  revalidatePath('/manage');
+}
+
+export type Result = { ok: true; id: number } | { ok: false; error: string };
+
+/* -- read one record for the drawer ---------------------------------------------- */
+export async function loadRecord(kind: string, id: number) {
+  await requireAdmin();
+  if (!isKind(kind)) throw new Error('Unknown kind');
+  const record = await getRecord(kind, id);
+  if (!record) return null;
+  const photos = kind === 'sites' ? await getPhotos(id) : [];
+  const plain = (row: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v]));
+  return {
+    record: plain(record),
+    photos: photos.map((p) => plain(p) as { id: number; url: string; caption: string; credit: string; shown: boolean; placeholder: boolean }),
+  };
+}
+
+/* -- remove from the map (archive) and restore ------------------------------------
+   Records are archived, never deleted, so a register code is never reused. */
+export async function setStatus(kind: string, id: number, status: string): Promise<Result> {
+  await requireAdmin();
+  if (!isKind(kind) || !['draft', 'published', 'archived'].includes(status)) return { ok: false, error: 'Unknown change' };
+  await sql`update ${sql(TABLE[kind])} set status = ${status}, updated_at = now() where id = ${id}`;
+  refresh();
+  return { ok: true, id };
 }
 
 /* -- sign in / out ------------------------------------------------------------ */
@@ -35,7 +63,7 @@ export async function signIn(_prev: string | null, form: FormData): Promise<stri
     path: '/',
     maxAge: SESSION_DAYS * 24 * 60 * 60,
   });
-  redirect('/manage/sites');
+  redirect('/manage');
 }
 
 export async function signOut() {
@@ -68,8 +96,16 @@ function slugify(text: string): string {
 }
 
 /* -- save a site, service or road ------------------------------------------------ */
-export async function saveRecord(form: FormData) {
+export async function saveRecord(form: FormData): Promise<Result> {
   await requireAdmin();
+  try {
+    return { ok: true, id: await persist(form) };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'The save failed.' };
+  }
+}
+
+async function persist(form: FormData): Promise<number> {
   const kind = String(form.get('kind'));
   if (!isKind(kind)) throw new Error('Unknown kind');
   const idRaw = String(form.get('id'));
@@ -91,6 +127,7 @@ export async function saveRecord(form: FormData) {
     const text = String(form.get('geom_json') ?? '').trim();
     if (text) {
       const parsed = JSON.parse(text);
+      if (parsed.type !== 'LineString' && parsed.type !== 'MultiLineString') throw new Error('A road must be a line.');
       const lines = parsed.type === 'LineString' ? [parsed.coordinates] : parsed.coordinates;
       if (!Array.isArray(lines) || lines.some((l: unknown[]) => l.length < 2)) throw new Error('A road needs at least two points.');
       geom = sql`ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify({ type: 'MultiLineString', coordinates: lines })}), 4326)`;
@@ -148,8 +185,7 @@ export async function saveRecord(form: FormData) {
   });
 
   refresh();
-  revalidatePath(`/manage/${kind}`);
-  redirect(`/manage/${kind}?id=${id}&saved=1${form.get('need') ? `&need=${form.get('need')}` : ''}`);
+  return id;
 }
 
 /* -- photos ------------------------------------------------------------------------ */
@@ -158,7 +194,7 @@ async function photoSite(photoId: number) {
   return row;
 }
 
-export async function uploadPhotos(form: FormData) {
+export async function uploadPhotos(form: FormData): Promise<Result> {
   await requireAdmin();
   const siteId = Number(form.get('site_id'));
   const [site] = await sql`select slug from site where id = ${siteId}`;
@@ -176,10 +212,10 @@ export async function uploadPhotos(form: FormData) {
               values (${siteId}, ${url}, ${width}, ${height}, ${credit}, ${sort++})`;
   }
   refresh();
-  redirect(`/manage/sites?id=${siteId}&saved=photos#photos`);
+  return { ok: true, id: siteId };
 }
 
-export async function updatePhoto(form: FormData) {
+export async function updatePhoto(form: FormData): Promise<Result> {
   await requireAdmin();
   const photo = await photoSite(Number(form.get('photo_id')));
   if (!photo) throw new Error('No such photo');
@@ -198,5 +234,5 @@ export async function updatePhoto(form: FormData) {
               where id = ${photo.id}`;
   }
   refresh();
-  redirect(`/manage/sites?id=${photo.site_id}&saved=photos#photos`);
+  return { ok: true, id: photo.site_id };
 }

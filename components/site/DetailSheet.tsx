@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Blueprint, Glyph } from '@/components/ui/Blueprint';
 import { glyphFor, toneFor, UI_GLYPHS } from '@/lib/icons';
+import { googleDirections } from '@/lib/services';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import type { SiteDetail } from '@/lib/types';
 
@@ -28,6 +29,8 @@ interface Props {
   lang: string;
   strings: Record<string, string>;
   onClose: () => void;
+  onRoute: (name: string, at: [number, number]) => void;
+  onOpenFacility: (id: number) => void;
 }
 
 export default function DetailSheet({
@@ -36,6 +39,8 @@ export default function DetailSheet({
   lang,
   strings,
   onClose,
+  onRoute,
+  onOpenFacility,
 }: Props) {
   const isDesktop = useIsDesktop();
   const [snap, setSnap] = useState(1);
@@ -238,7 +243,7 @@ export default function DetailSheet({
                   className="tag"
                   style={{
                     background: toneFor(site.category.slug),
-                    color: 'var(--color-bg)',
+                    color: '#0b131b',
                   }}
                 >
                   {site.category.name}
@@ -250,6 +255,31 @@ export default function DetailSheet({
                   <Glyph d={UI_GLYPHS.check} size={11} />
                   &nbsp;{t('site.field_verified', 'Field-verified')}
                 </span>
+              )}
+            </div>
+
+            <div className="action-grid">
+              {site.geom && (
+                <button type="button" className="btn btn-primary" onClick={() => onRoute(site.name, site.geom!)}>
+                  <Glyph d={UI_GLYPHS.route} size={15} />
+                  {t('route.here', 'Route here')}
+                </button>
+              )}
+              {site.geom && (
+                <a className="btn btn-secondary" target="_blank" rel="noreferrer" href={googleDirections(site.geom)}>
+                  <Glyph d={UI_GLYPHS.navigate} size={15} />
+                  {t('route.google', 'Google Maps')}
+                </a>
+              )}
+              <a className="btn btn-secondary" href={`/${lang}/sites/${site.slug}`}>
+                <Glyph d={UI_GLYPHS.external} size={15} />
+                {t('site.open_page', 'Full page')}
+              </a>
+              {site.contact_phone && (
+                <a className="btn btn-secondary" href={`tel:${site.contact_phone.replace(/[^\d+]/g, '')}`}>
+                  <Glyph d={UI_GLYPHS.phone} size={15} />
+                  {site.contact_phone}
+                </a>
               )}
             </div>
 
@@ -303,39 +333,25 @@ export default function DetailSheet({
             )}
 
             {site.nearby_facilities.length > 0 && (
-              <div style={{ padding: '2px 0 var(--space-4)' }}>
-                <div className="section-label">{t('site.nearby', 'Nearby')}</div>
+              <div style={{ padding: 'var(--space-4) 0 0' }}>
+                <div className="section-label">{t('site.nearby', 'Services nearby')}</div>
                 <div className="strip">
                   {site.nearby_facilities.map((facility) => (
-                    <div key={facility.code} className="strip-card">
+                    <button
+                      key={facility.id}
+                      type="button"
+                      className="strip-card strip-button"
+                      onClick={() => onOpenFacility(facility.id)}
+                    >
                       <Glyph d={glyphFor(facility.icon)} size={16} />
-                      <div style={{ marginTop: 7, fontSize: 12.5, lineHeight: 1.25 }}>
-                        {facility.name}
-                      </div>
+                      <div style={{ marginTop: 7, fontSize: 12.5, lineHeight: 1.25 }}>{facility.name}</div>
+                      <div className="text-muted" style={{ fontSize: 11 }}>{facility.type}</div>
                       <div className="strip-dist">{facility.distance_km} km</div>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>
             )}
-
-            <div className="action-grid">
-              <a className="btn btn-primary" href={`/${lang}/sites/${site.slug}`}>
-                <Glyph d={UI_GLYPHS.external} size={15} />
-                {t('site.open_page', 'Open full page')}
-              </a>
-              {site.geom && (
-                <a
-                  className="btn btn-secondary"
-                  target="_blank"
-                  rel="noreferrer"
-                  href={`https://www.openstreetmap.org/directions?to=${site.geom[0]},${site.geom[1]}`}
-                >
-                  <Glyph d={UI_GLYPHS.pin} size={15} />
-                  {t('site.directions', 'Directions')}
-                </a>
-              )}
-            </div>
           </div>
         </>
       ))}

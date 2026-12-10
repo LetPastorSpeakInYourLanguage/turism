@@ -1,13 +1,15 @@
-# East Shewa tourism geoportal
+# Oromia Tourism Geoportal
 
-An interactive map of the tourist sites of East Shewa Zone (Central Zone Adama cluster), Oromia,
-Ethiopia, built by Adama Science and Technology University for the Oromia Tourism Commission.
+An interactive map of the tourist sites of Oromia, Ethiopia, zone by zone (surveyed so far: East
+Shewa, the Central Zone Adama cluster), built by Adama Science and Technology University for the Oromia Tourism Commission.
 
-- **Visitors** browse a satellite map in Afaan Oromoo, English or Amharic: search by name or
-  category, open a site for its photos, description and key facts, see the services nearby and
-  the roads, and get directions.
-- **One admin** keeps sites, services and roads up to date at `/manage`: place pins, trace roads,
-  attach photos with credits, decide what is published. Register codes (TS, RD, ACC, HLT, FUE,
+- **Visitors** browse a satellite map in Afaan Oromoo, English or Amharic: pick one of the 22
+  zones, search by name or category, open a site for its photos, description and key facts, see
+  the services near it, and route there (OSRM) or hand off to Google Maps. Services (hotels,
+  banks, fuel…) stay hidden until a site is opened or a service group is switched on.
+- **One admin** keeps sites, services and roads up to date at `/manage`, on the same map: click a
+  pin to read it, Edit to change it, drag the pin or redraw the road, attach photos with credits,
+  publish or remove it from the map (with Undo). Register codes (TS, RD, ACC, HLT, FUE,
   EVS, COM…) are issued on first save.
 - **The GIS team** downloads the register as GeoJSON in their geodatabase's field names from the
   admin's start page.
@@ -22,6 +24,8 @@ Needs Node 22+ and PostgreSQL with PostGIS.
 npm install
 cp .env.example .env.local          # then fill in the three values
 psql "$DATABASE_URL" -f db/schema.sql
+node scripts/load-oromia.mjs        # 22 zones, 349 woredas (from data/reference/boundaries)
+node scripts/fix-names.mjs --apply  # tidy imported names (run without --apply to preview)
 npm run dev                         # http://localhost:3000, admin at /manage
 ```
 
@@ -45,6 +49,8 @@ BASE_URL=http://localhost:3000 npm test      # plus functional checks against a 
    (32+ random characters).
 5. Copy the data: `pg_dump --data-only -d otc_web | psql "<Neon URL>"`, then
    `DATABASE_URL=<Neon URL> BLOB_READ_WRITE_TOKEN=<token> node scripts/photos-to-blob.mjs`.
+   If the Neon copy predates the Oromia layer, run `db/schema.sql` again, then
+   `DATABASE_URL=<Neon URL> node scripts/load-oromia.mjs` and `node scripts/fix-names.mjs --apply`.
 6. Redeploy.
 
 Vercel's Hobby plan is for personal, non-commercial use: fine for a demo. The Commission's live
@@ -54,9 +60,11 @@ site belongs on a Pro plan or on the Commission's own account.
 
 | Path | What it is |
 |---|---|
-| `db/schema.sql` | The whole database: category, facility_type, woreda, site, facility, road, photo |
+| `db/schema.sql` | The whole database: category, facility_type, zone, woreda, site, facility, road, photo |
+| `scripts/load-oromia.mjs` | Zone and woreda boundaries (OCHA COD-AB Ethiopia, HDX) |
 | `lib/data.ts` | Everything the public pages read (published records only, cached) |
-| `lib/admin.ts` | The admin's field lists, filters and queries |
+| `lib/fields.ts`, `lib/admin.ts` | The admin's field lists and queries |
+| `components/admin/MapEditor.tsx` | The admin's map editor |
 | `app/manage/actions.ts` | Every write: save, codes, photos, sign-in |
 | `app/manage/export/` | GeoJSON for the GIS team |
 | `lib/session.ts` | The admin session (signed cookie, no user table) |
@@ -67,6 +75,7 @@ site belongs on a Pro plan or on the Commission's own account.
 
 - Only **published** records reach the public site; a save refreshes it within seconds.
 - Codes are issued once and never reused: records are archived, not deleted.
+- Zone and woreda boundaries: OCHA COD-AB Ethiopia v04 from HDX; credit OCHA wherever they are shown.
 - The 615 services, 115 roads and 11 new sites imported from **OpenStreetMap** are drafts
   awaiting review. OSM data is © OpenStreetMap contributors, ODbL: credit it wherever it is shown.
 - Nine cover photos are **placeholders** from Wikimedia Commons; each carries its author and

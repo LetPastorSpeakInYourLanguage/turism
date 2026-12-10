@@ -1,10 +1,11 @@
--- East Shewa tourism geoportal: the whole database.
+-- Oromia tourism geoportal: the whole database.
 --
--- Seven tables, as in the project proposal (sections 3.7.1–3.7.2): tourist sites,
--- categories, roads, districts (woredas) and public facilities, plus facility types
--- and photos. Geometry is PostGIS in WGS 84 (SRID 4326).
+-- The tables of the project proposal (sections 3.7.1–3.7.2): tourist sites,
+-- categories, roads, districts (zones and woredas) and public facilities, plus
+-- facility types and photos. Geometry is PostGIS in WGS 84 (SRID 4326).
 --
 -- Apply with:  psql "$DATABASE_URL" -f db/schema.sql   (safe to re-run)
+-- Then load the boundaries:  node scripts/load-oromia.mjs
 
 create extension if not exists postgis;
 
@@ -28,15 +29,27 @@ create table if not exists facility_type (
   color       text not null default '#059669'
 );
 
+-- Oromia's 22 zones (COD-AB admin 2), e.g. ET0407 East Shewa.
+create table if not exists zone (
+  pcode    text primary key,
+  name_om  text not null default '',
+  name_en  text not null default '',
+  name_am  text not null default '',
+  geom     geometry(MultiPolygon, 4326) not null
+);
+create index if not exists zone_geom on zone using gist (geom);
+
 create table if not exists woreda (
-  code     text primary key,                 -- CZ_W001 … CZ_W016 (the GIS team's admin code)
+  code     text primary key,                 -- CZ_W001 … CZ_W016 for East Shewa (the GIS team's codes); the pcode elsewhere
   pcode    text not null unique,             -- HDX COD-AB pcode, e.g. ET040701
+  zone     text references zone(pcode),
   name_om  text not null default '',
   name_en  text not null default '',
   name_am  text not null default '',
   geom     geometry(MultiPolygon, 4326) not null
 );
 create index if not exists woreda_geom on woreda using gist (geom);
+alter table woreda add column if not exists zone text references zone(pcode);
 
 -- Shared by site, facility and road:
 --   status        draft | published | archived. Only published rows reach the public site.

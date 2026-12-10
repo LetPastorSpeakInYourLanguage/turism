@@ -25,6 +25,8 @@ export interface SiteCard {
   thumbnail: string | null;
   photo_count: number;
   verified: boolean;
+  /** Pcode of the zone the site's woreda belongs to (ET0407 = East Shewa). */
+  zone: string | null;
   /** `[lat, lon]`, or null for a register entry nobody has pinned yet. */
   geom: [number, number] | null;
 }
@@ -53,6 +55,7 @@ export interface Fact {
 }
 
 export interface NearbyFacility {
+  id: number;
   code: string;
   name: string;
   type: string;
@@ -92,8 +95,54 @@ export interface RoadProps {
   length_km: number | null;
 }
 
+export interface Bounds {
+  minLat: number;
+  maxLat: number;
+  minLon: number;
+  maxLon: number;
+}
+
+/** One of Oromia's administrative zones, with what the map holds in it. */
+export interface ZoneInfo {
+  pcode: string;
+  name: string;
+  bounds: Bounds;
+  /** `[lat, lon]` of a point inside the zone, where its label goes. */
+  label_at: [number, number];
+  geometry: Geometry;
+  site_count: number;
+  facility_count: number;
+}
+
 export interface Basemap {
-  bounds: { minLat: number; maxLat: number; minLon: number; maxLon: number };
-  zone: Geometry | null;
+  /** Oromia's extent. */
+  bounds: Bounds;
+  /** Oromia's outline. */
+  region: Geometry | null;
+  zones: ZoneInfo[];
   roads: { type: 'Feature'; geometry: Geometry; properties: RoadProps }[];
+}
+
+/** A published service (hotel, bank, fuel station…) as the map draws it. */
+export interface FacilityPin {
+  id: number;
+  code: string | null;
+  /** Empty when nobody has recorded a name; show the type instead. */
+  name: string;
+  alt_name: string | null;
+  type: string;
+  type_name: string;
+  lat: number;
+  lon: number;
+  phone: string;
+  town: string;
+  woreda: string | null;
+  zone: string | null;
+  from_osm: boolean;
+}
+
+export interface FacilityType {
+  slug: string;
+  name: string;
+  icon: string;
 }

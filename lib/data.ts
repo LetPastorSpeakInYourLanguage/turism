@@ -3,7 +3,7 @@ import { unstable_cache } from 'next/cache';
 import { sql } from './db';
 import { CONDITION, ROAD_CLASS, SURFACE, WET_SEASON, pick } from './labels';
 import { stringsFor } from './strings';
-import type { Basemap, Fact, SearchCard, SiteCard, SiteDetail, Taxonomy } from './types';
+import type { Basemap, Fact, FacilityPin, FacilityType, SearchCard, SiteCard, SiteDetail, Taxonomy } from './types';
 
 /* Everything the public pages read. Only published rows leave this file.
 
@@ -16,13 +16,23 @@ const cached = <A extends unknown[], R>(fn: (...args: A) => Promise<R>, key: str
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-/* -- the map frame and the road layer ------------------------------------- */
-export const getBasemap = cached(async (): Promise<Basemap> => {
+/* -- the map frame: Oromia, its zones, and the road layer ------------------- */
+export const getBasemap = cached(async (lang: string): Promise<Basemap> => {
   const [frame] = await sql`
-    select ST_AsGeoJSON(ST_SimplifyPreserveTopology(ST_Union(geom), 0.002), 5)::json as zone,
+    select ST_AsGeoJSON(ST_SimplifyPreserveTopology(ST_Union(geom), 0.01), 4)::json as region,
            ST_XMin(ST_Extent(geom)) as min_lon, ST_XMax(ST_Extent(geom)) as max_lon,
            ST_YMin(ST_Extent(geom)) as min_lat, ST_YMax(ST_Extent(geom)) as max_lat
-    from woreda`;
+    from zone`;
+  const zones = await sql`
+    select z.pcode, z.name_om, z.name_en, z.name_am,
+           ST_AsGeoJSON(ST_SimplifyPreserveTopology(z.geom, 0.004), 4)::json as geometry,
+           ST_XMin(z.geom) as min_lon, ST_XMax(z.geom) as max_lon, ST_YMin(z.geom) as min_lat, ST_YMax(z.geom) as max_lat,
+           ST_Y(ST_PointOnSurface(z.geom)) as label_lat, ST_X(ST_PointOnSurface(z.geom)) as label_lon,
+           (select count(*)::int from site s join woreda w on w.code = s.woreda
+             where w.zone = z.pcode and s.status = 'published' and s.geom is not null) as site_count,
+           (select count(*)::int from facility f join woreda w on w.code = f.woreda
+             where w.zone = z.pcode and f.status = 'published') as facility_count
+    from zone z order by z.name_en`;
   const roads = await sql`
     select code, coalesce(nullif(name_en, ''), nullif(name_om, ''), name_am) as name,
            road_class, surface, condition, wet_season, length_km,
@@ -30,10 +40,19 @@ export const getBasemap = cached(async (): Promise<Basemap> => {
     from road where status = 'published' and geom is not null`;
   return {
     bounds: {
-      minLat: frame.min_lat ?? 7.6, maxLat: frame.max_lat ?? 9.2,
-      minLon: frame.min_lon ?? 38.3, maxLon: frame.max_lon ?? 40.0,
+      minLat: frame.min_lat ?? 3.4, maxLat: frame.max_lat ?? 10.4,
+      minLon: frame.min_lon ?? 34.1, maxLon: frame.max_lon ?? 43.1,
     },
-    zone: frame.zone,
+    region: frame.region,
+    zones: zones.map((z) => ({
+      pcode: z.pcode,
+      name: pick(z, 'name', lang),
+      bounds: { minLat: z.min_lat, maxLat: z.max_lat, minLon: z.min_lon, maxLon: z.max_lon },
+      label_at: [z.label_lat, z.label_lon] as [number, number],
+      geometry: z.geometry,
+      site_count: z.site_count,
+      facility_count: z.facility_count,
+    })),
     roads: roads.map((r) => ({
       type: 'Feature' as const,
       geometry: r.geometry,
@@ -50,6 +69,49 @@ export const getBasemap = cached(async (): Promise<Basemap> => {
     })),
   };
 }, 'basemap');
+
+/* -- woreda outlines of one zone (fetched when the zone is chosen) ---------- */
+export const getZoneWoredas = cached(async (pcode: string, lang: string) => {
+  const rows = await sql`
+    select code, name_om, name_en, name_am,
+           ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, 0.001), 5)::json as geometry
+    from woreda where zone = ${pcode} order by name_en`;
+  return {
+    type: 'FeatureCollection' as const,
+    features: rows.map((r) => ({
+      type: 'Feature' as const,
+      geometry: r.geometry,
+      properties: { code: r.code, name: pick(r, 'name', lang) },
+    })),
+  };
+}, 'zone-woredas');
+
+/* -- services: every published facility, small enough to send whole ---------- */
+export const getFacilities = cached(async (lang: string): Promise<{ pins: FacilityPin[]; types: FacilityType[] }> => {
+  const [rows, types] = await Promise.all([
+    sql`
+      select f.id, f.code, f.name_om, f.name_en, f.name_am, f.type, f.phone, f.town, f.osm_id,
+             t.name_om as t_name_om, t.name_en as t_name_en, t.name_am as t_name_am,
+             w.name_om as w_name_om, w.name_en as w_name_en, w.name_am as w_name_am, w.zone,
+             ST_Y(f.geom) as lat, ST_X(f.geom) as lon
+      from facility f join facility_type t on t.slug = f.type left join woreda w on w.code = f.woreda
+      where f.status = 'published'`,
+    sql`select slug, name_om, name_en, name_am, icon from facility_type order by name_en`,
+  ]);
+  return {
+    pins: rows.map((r) => {
+      const name = pick(r, 'name', lang);
+      const alt = ['om', 'en', 'am'].map((c) => r[`name_${c}`]).find((v) => v && v !== name) ?? null;
+      return {
+        id: r.id, code: r.code, name, alt_name: alt, type: r.type, type_name: pick(r, 't_name', lang),
+        lat: +Number(r.lat).toFixed(6), lon: +Number(r.lon).toFixed(6),
+        phone: r.phone, town: r.town, woreda: pick(r, 'w_name', lang) || null, zone: r.zone ?? null,
+        from_osm: Boolean(r.osm_id),
+      };
+    }),
+    types: types.map((t) => ({ slug: t.slug, name: pick(t, 'name', lang), icon: t.icon })),
+  };
+}, 'facilities');
 
 /* -- categories with their counts ----------------------------------------- */
 export const getTaxonomy = cached(async (lang: string): Promise<Taxonomy> => {
@@ -68,7 +130,7 @@ export const getTaxonomy = cached(async (lang: string): Promise<Taxonomy> => {
 const cardColumns = sql`
   s.slug, s.name_om, s.name_en, s.name_am, s.alt_names, s.category, s.verification,
   c.name_om as c_name_om, c.name_en as c_name_en, c.name_am as c_name_am,
-  w.name_om as w_name_om, w.name_en as w_name_en, w.name_am as w_name_am,
+  w.name_om as w_name_om, w.name_en as w_name_en, w.name_am as w_name_am, w.zone,
   ST_Y(s.geom) as lat, ST_X(s.geom) as lon,
   (select url from photo p where p.site_id = s.id and p.shown order by p.sort, p.id limit 1) as thumbnail,
   (select count(*)::int from photo p where p.site_id = s.id and p.shown) as photo_count`;
@@ -86,6 +148,7 @@ function toCard(r: Row, lang: string): SearchCard {
     thumbnail: r.thumbnail,
     photo_count: r.photo_count,
     verified: r.verification === 'field_verified',
+    zone: r.zone ?? null,
     geom: r.lat == null ? null : [r.lat, r.lon],
     search: [r.name_om, r.name_en, r.name_am, r.alt_names].join(' ').toLowerCase(),
   };
@@ -133,14 +196,14 @@ export const getSite = cached(async (slug: string, lang: string): Promise<SiteDe
     const here = sql`(select geom::geography from site where id = ${s.id})`;
     // Proximity analysis: published services within 10 km, sites within 20 km.
     const fac = await sql`
-      select f.code, f.name_om, f.name_en, f.name_am, f.phone, t.icon,
+      select f.id, f.code, f.name_om, f.name_en, f.name_am, f.phone, t.icon,
              t.name_om as t_name_om, t.name_en as t_name_en, t.name_am as t_name_am,
              round((ST_Distance(f.geom::geography, ${here}) / 1000)::numeric, 1)::float as km
       from facility f join facility_type t on t.slug = f.type
       where f.status = 'published' and ST_DWithin(f.geom::geography, ${here}, 10000)
       order by km limit 12`;
     nearbyFacilities = fac.map((f) => ({
-      code: f.code ?? '', name: pick(f, 'name', lang), type: pick(f, 't_name', lang),
+      id: f.id, code: f.code ?? '', name: pick(f, 'name', lang) || pick(f, 't_name', lang), type: pick(f, 't_name', lang),
       icon: f.icon, phone: f.phone, distance_km: f.km,
     }));
     const others = await sql`

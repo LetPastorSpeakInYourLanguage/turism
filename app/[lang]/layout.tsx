@@ -15,11 +15,11 @@ export function generateStaticParams() {
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.SITE_ORIGIN ?? 'http://localhost:3000'),
   title: {
-    default: 'East Shewa — tourist attractions of the Rift Valley',
-    template: '%s · East Shewa',
+    default: 'Oromia Tourism Geoportal: tourist attractions across Oromia',
+    template: '%s · Oromia Tourism Geoportal',
   },
   description:
-    'Crater lakes, caves, volcanoes and island monasteries across East Shewa Zone, Oromia, Ethiopia.',
+    'Lakes, caves, mountains, hot springs and heritage sites across the zones of Oromia, Ethiopia, with hotels, fuel and services nearby.',
 };
 
 export default async function LangLayout({

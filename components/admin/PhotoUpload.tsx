@@ -25,7 +25,7 @@ async function shrink(file: File): Promise<{ file: File; width: number; height: 
   return { file: new File([blob], name, { type: 'image/jpeg' }), width, height };
 }
 
-export default function PhotoUpload({ siteId }: { siteId: number }) {
+export default function PhotoUpload({ siteId, onDone }: { siteId: number; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -50,10 +50,12 @@ export default function PhotoUpload({ siteId }: { siteId: number }) {
             form.set(`w:${file.name}`, String(width));
             form.set(`h:${file.name}`, String(height));
           }
-          await uploadPhotos(form);
-        } catch (e) {
-          // A redirect from the action surfaces here as a special error; let Next handle it.
-          if (e && typeof e === 'object' && 'digest' in e && String((e as { digest: string }).digest).startsWith('NEXT_REDIRECT')) throw e;
+          const result = await uploadPhotos(form);
+          if (!result.ok) throw new Error(result.error);
+          input.value = '';
+          setBusy(false);
+          onDone();
+        } catch {
           setError('The upload failed. Try fewer photos at once.');
           setBusy(false);
         }

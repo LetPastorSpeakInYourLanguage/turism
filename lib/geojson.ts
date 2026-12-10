@@ -24,7 +24,12 @@ export interface MultiPolygon {
   coordinates: [number, number][][][];
 }
 
-export type Geometry = Point | LineString | Polygon | MultiPolygon;
+export interface MultiLineString {
+  type: 'MultiLineString';
+  coordinates: [number, number][][];
+}
+
+export type Geometry = Point | LineString | MultiLineString | Polygon | MultiPolygon;
 
 export interface Feature<G extends Geometry = Geometry> {
   type: 'Feature';

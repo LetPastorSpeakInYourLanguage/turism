@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import Gallery from '@/components/site/Gallery';
 import { Blueprint, Glyph } from '@/components/ui/Blueprint';
 import { getPublishedSlugs, getSite } from '@/lib/data';
 import { glyphFor, toneFor, UI_GLYPHS } from '@/lib/icons';
 import { LANG_CODES } from '@/lib/i18n';
+import { googleDirections } from '@/lib/services';
 import { stringsFor } from '@/lib/strings';
 
 /* The shareable, indexable page: server-rendered with real metadata,
@@ -30,7 +32,7 @@ export async function generateMetadata({
 
   const description =
     site.description?.slice(0, 155) ??
-    `${site.category?.name ?? 'Attraction'} in ${site.woreda?.name ?? 'East Shewa'}, Oromia, Ethiopia.`;
+    `${site.category?.name ?? 'Attraction'} in ${site.woreda?.name ?? 'Oromia'}, Oromia, Ethiopia.`;
 
   return {
     title: site.name,
@@ -94,28 +96,13 @@ export default async function SitePage({
 
       <header className="nav">
         <a className="nav-brand" href={`/${lang}`}>
-          East Shewa
+          Oromia Tourism
         </a>
         <a href={`/${lang}`}>← {t['site.back_to_map'] ?? 'Back to the map'}</a>
       </header>
 
       <main className="page">
-        {/* The hero grid holds three cells because that is the layout, not
-            because three is a limit -- an admin may show any number, and
-            the rest appear in the gallery below. */}
-        {shown.length > 0 ? (
-          <div className="hero-grid">
-            {shown.slice(0, 3).map((image) => (
-              <Blueprint
-                key={image.id}
-                className="hero-plate duotone"
-                style={{ backgroundImage: `url("${image.url}")` }}
-                role="img"
-                aria-label={image.caption ?? site.name}
-              />
-            ))}
-          </div>
-        ) : null}
+        <Gallery photos={shown} name={site.name} label={t['site.photos'] ?? 'Photos'} />
 
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginTop: 'var(--space-6)', flexWrap: 'wrap' }}>
           <h1 style={{ margin: 0 }}>{site.name}</h1>
@@ -130,7 +117,7 @@ export default async function SitePage({
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
           {site.category && (
-            <span className="tag" style={{ background: toneFor(site.category.slug), color: 'var(--color-bg)' }}>
+            <span className="tag" style={{ background: toneFor(site.category.slug), color: '#0b131b' }}>
               {site.category.name}
             </span>
           )}
@@ -178,14 +165,15 @@ export default async function SitePage({
         {(site.geom || site.contact_phone) && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 'var(--space-4)' }}>
             {site.geom && (
-              <a
-                className="btn btn-primary"
-                target="_blank"
-                rel="noreferrer"
-                href={`https://www.openstreetmap.org/directions?to=${site.geom[0]},${site.geom[1]}`}
-              >
-                <Glyph d={UI_GLYPHS.pin} size={15} />
-                {t['site.get_directions'] ?? 'Get directions'}
+              <a className="btn btn-primary" href={`/${lang}?site=${site.slug}&route=1`}>
+                <Glyph d={UI_GLYPHS.route} size={15} />
+                {t['site.show_on_map'] ?? 'Route on the map'}
+              </a>
+            )}
+            {site.geom && (
+              <a className="btn btn-secondary" target="_blank" rel="noreferrer" href={googleDirections(site.geom)}>
+                <Glyph d={UI_GLYPHS.navigate} size={15} />
+                {t['route.google'] ?? 'Google Maps'}
               </a>
             )}
             {site.contact_phone && (
@@ -197,49 +185,16 @@ export default async function SitePage({
           </div>
         )}
 
-        {/* -- photos ---------------------------------------------------- */}
-        {site.photos.length > 0 && (
-          <section style={{ marginTop: 'var(--space-6)' }} id="photos">
-            <div className="section-label">
-              {t['site.photos'] ?? 'Photos'} · {site.photos.length}
-            </div>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
-                gap: 'var(--space-2)',
-              }}
-            >
-              {site.photos.map((image) => (
-                <figure key={image.id}>
-                  <Blueprint
-                    className="hero-plate duotone"
-                    style={{ backgroundImage: `url("${image.url}")`, height: 140 }}
-                    role="img"
-                    aria-label={image.caption ?? site.name}
-                  />
-                  {(image.caption || image.credit) && (
-                    <figcaption>
-                      {image.caption}
-                      {image.caption && image.credit ? ' · ' : ''}
-                      {image.credit && <span className="text-muted">{image.credit}</span>}
-                    </figcaption>
-                  )}
-                </figure>
-              ))}
-            </div>
-          </section>
-        )}
-
         {/* -- nearby ---------------------------------------------------- */}
         {site.nearby_facilities.length > 0 && (
           <section style={{ marginTop: 'var(--space-6)' }}>
             <div className="section-label">{t['site.nearby_facilities'] ?? 'Nearby facilities'}</div>
             <div className="strip">
               {site.nearby_facilities.map((facility) => (
-                <Blueprint key={facility.code} className="strip-card">
+                <Blueprint key={facility.id} className="strip-card">
                   <Glyph d={glyphFor(facility.icon)} size={16} />
                   <div style={{ marginTop: 7, fontSize: 13 }}>{facility.name}</div>
+                  <div className="text-muted" style={{ fontSize: 11 }}>{facility.type}</div>
                   <div className="strip-dist">{facility.distance_km} km</div>
                 </Blueprint>
               ))}
