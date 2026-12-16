@@ -57,6 +57,7 @@ export const UI_GLYPHS = {
   minus: 'M5 12h14',
   locate: 'M12 2v3M12 19v3M2 12h3M19 12h3M12 8a4 4 0 100 8 4 4 0 000-8',
   filter: 'M3 5h18M6 12h12M10 19h4',
+  more: 'M5 11a1 1 0 100 2 1 1 0 000-2zM12 11a1 1 0 100 2 1 1 0 000-2zM19 11a1 1 0 100 2 1 1 0 000-2z',
   close: 'M6 6l12 12M18 6L6 18',
   check: 'M20 6L9 17l-5-5',
   camera: 'M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 100-8 4 4 0 000 8',

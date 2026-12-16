@@ -10,6 +10,7 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import FacilityCard from '@/components/explore/FacilityCard';
+import FilterPanel from '@/components/explore/FilterPanel';
 import RoutePanel, { fetchRoute, type Origin, type RouteState } from '@/components/explore/RoutePanel';
 import ZonePicker from '@/components/explore/ZonePicker';
 import DetailSheet, { PreviewCard } from '@/components/site/DetailSheet';
@@ -39,6 +40,7 @@ const EAST_SHEWA = 'ET0407';
 export default function ExploreClient({ lang, basemap, taxonomy, strings, cards, facilities, facilityTypes }: Props) {
   const [zone, setZone] = useState<string | null>(null);
   const [zoneMenu, setZoneMenu] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [category, setCategory] = useState<string | null>(null);
@@ -274,6 +276,7 @@ export default function ExploreClient({ lang, basemap, taxonomy, strings, cards,
     setPreviewSlug(null);
     setSearching(false);
     setZoneMenu(false);
+    setFiltersOpen(false);
   }, []);
 
   const preview = previewSlug ? cardBySlug.get(previewSlug) : null;
@@ -282,6 +285,7 @@ export default function ExploreClient({ lang, basemap, taxonomy, strings, cards,
   /* -- Escape closes whatever is on top ----------------------------------- */
   const topmost = useRef<() => boolean>(() => false);
   topmost.current = () => {
+    if (filtersOpen) return setFiltersOpen(false), true;
     if (zoneMenu) return setZoneMenu(false), true;
     if (searching) return setSearching(false), true;
     if (selectedFacility != null) return setSelectedFacility(null), true;
@@ -306,8 +310,85 @@ export default function ExploreClient({ lang, basemap, taxonomy, strings, cards,
 
   const totalHere = inZone.length;
 
+  /* -- filters ----------------------------------------------------------------- */
+  const toggleGroup = (key: string) =>
+    setGroups((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const clearFilters = () => {
+    setCategory(null);
+    setGroups(new Set());
+  };
+  const closeFilters = useCallback(() => setFiltersOpen(false), []);
+  // The search results open right under the chip row and line up with the
+  // search bar, wherever the header has put them (it differs by screen width).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    const top = root?.querySelector('.explore-top');
+    if (!root || !top) return;
+    const place = () => {
+      const pill = root.querySelector('.search-pill')?.getBoundingClientRect();
+      const row = root.querySelector('.chip-row')?.getBoundingClientRect();
+      if (!pill || !row) return;
+      root.style.setProperty('--results-top', `${Math.round(row.bottom + 6)}px`);
+      root.style.setProperty('--results-left', `${Math.round(pill.left)}px`);
+      root.style.setProperty('--results-width', `${Math.round(pill.width)}px`);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(top);
+    top.addEventListener('transitionend', place);
+    return () => {
+      observer.disconnect();
+      top.removeEventListener('transitionend', place);
+    };
+  }, []);
+
+  // One line of whole chips: whatever does not fit before the More button is
+  // hidden (and so out of the tab order); More opens all of them.
+  const chipRow = useRef<HTMLDivElement>(null);
+  const [hiddenActive, setHiddenActive] = useState(0);
+  useEffect(() => {
+    const row = chipRow.current;
+    if (!row) return;
+    const fit = () => {
+      const items = Array.from(row.querySelectorAll<HTMLElement>('[data-quick]'));
+      const more = row.querySelector<HTMLElement>('[data-more]');
+      for (const item of items) item.hidden = false;
+      const room = row.clientWidth - (more?.offsetWidth ?? 0) - 8;
+      let cut = false;
+      let active = 0;
+      for (const item of items) {
+        cut ||= item.offsetLeft + item.offsetWidth > room;
+        item.hidden = cut;
+        if (cut && item.getAttribute('aria-pressed') === 'true') active++;
+      }
+      // A divider never ends the line.
+      const shown = items.filter((item) => !item.hidden);
+      if (shown.at(-1)?.classList.contains('chip-gap')) shown.at(-1)!.hidden = true;
+      setHiddenActive(active);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [zone, category, groups, lang]);
+  const quickCategories = taxonomy.categories.filter((c) => categoryCounts.get(c.slug));
+  const quickGroups = SERVICE_GROUPS.filter((g) => groupCounts.get(g.key));
+  const groupChip = (g: (typeof SERVICE_GROUPS)[number]) => (
+    <button key={g.key} type="button" className="chip chip-service" data-quick="" aria-pressed={groups.has(g.key)} onClick={() => toggleGroup(g.key)}>
+      <Glyph d={serviceGlyph(g.icon)} size={14} />
+      <span>{t(`service.${g.key}`, g.label)}</span>
+      <span className="count">{groupCounts.get(g.key)}</span>
+    </button>
+  );
+
   return (
-    <div className={`explore${selectedSlug ? ' has-sheet' : ''}`}>
+    <div ref={rootRef} className={`explore${selectedSlug ? ' has-sheet' : ''}`}>
       <MapCanvas
         lang={lang}
         basemap={basemap}
@@ -333,6 +414,7 @@ export default function ExploreClient({ lang, basemap, taxonomy, strings, cards,
 
       {/* ── zone, search and filters ─────────────────────────────────── */}
       <div className="explore-top">
+        <div className="explore-head">
         <header className="explore-brand float-panel">
           <span className="explore-brand-title">{t('brand.title', 'Oromia Tourism Geoportal')}</span>
           <span className="explore-brand-org">{t('brand.university', 'Adama Science and Technology University')}</span>
@@ -356,50 +438,66 @@ export default function ExploreClient({ lang, basemap, taxonomy, strings, cards,
             {lang.toUpperCase()}
           </a>
         </Blueprint>
+        </div>
 
-        <div className="chip-row" role="group" aria-label={t('home.filter_category', 'Category')}>
-          <button type="button" className="chip" aria-pressed={category === null} onClick={() => setCategory(null)}>
+        <div ref={chipRow} className="chip-row" role="group" aria-label={t('home.filter_category', 'Category')}>
+          <button type="button" className="chip" data-quick="" aria-pressed={category === null && groups.size === 0} onClick={clearFilters}>
             <span>{t('home.all_categories', 'All')}</span>
             <span className="count">{totalHere}</span>
           </button>
-          {taxonomy.categories
-            .filter((c) => categoryCounts.get(c.slug))
-            .map((c) => (
-              <button
-                key={c.slug}
-                type="button"
-                className="chip"
-                aria-pressed={category === c.slug}
-                style={{ ['--tone' as string]: toneFor(c.slug) }}
-                onClick={() => setCategory(category === c.slug ? null : c.slug)}
-              >
-                <Glyph d={glyphFor(c.icon)} size={14} />
-                <span>{c.name}</span>
-                <span className="count">{categoryCounts.get(c.slug)}</span>
-              </button>
-            ))}
-          <span className="chip-gap" aria-hidden="true" />
-          {SERVICE_GROUPS.filter((g) => groupCounts.get(g.key)).map((g) => (
+          {quickCategories.map((c) => (
             <button
-              key={g.key}
+              key={c.slug}
               type="button"
-              className="chip chip-service"
-              aria-pressed={groups.has(g.key)}
-              onClick={() =>
-                setGroups((current) => {
-                  const next = new Set(current);
-                  if (next.has(g.key)) next.delete(g.key);
-                  else next.add(g.key);
-                  return next;
-                })
-              }
+              className="chip"
+              data-quick=""
+              aria-pressed={category === c.slug}
+              style={{ ['--tone' as string]: toneFor(c.slug) }}
+              onClick={() => setCategory(category === c.slug ? null : c.slug)}
             >
-              <Glyph d={serviceGlyph(g.icon)} size={14} />
-              <span>{t(`service.${g.key}`, g.label)}</span>
-              <span className="count">{groupCounts.get(g.key)}</span>
+              <Glyph d={glyphFor(c.icon)} size={14} />
+              <span>{c.name}</span>
+              <span className="count">{categoryCounts.get(c.slug)}</span>
             </button>
           ))}
+          <span className="chip-gap" data-quick="" aria-hidden="true" />
+          {quickGroups.map(groupChip)}
+          <button
+            type="button"
+            className="chip chip-more"
+            data-more=""
+            data-filter-toggle=""
+            aria-expanded={filtersOpen}
+            aria-haspopup="dialog"
+            aria-label={t('filters.more', 'More filters')}
+            title={t('filters.more', 'More filters')}
+            onClick={() => {
+              setZoneMenu(false);
+              setSearching(false);
+              setFiltersOpen((v) => !v);
+            }}
+          >
+            <Glyph d={UI_GLYPHS.more} size={16} />
+            {hiddenActive > 0 && <span className="chip-badge">{hiddenActive}</span>}
+          </button>
         </div>
+
+        {filtersOpen && (
+          <FilterPanel
+            categories={taxonomy.categories}
+            categoryCounts={categoryCounts}
+            groupCounts={groupCounts}
+            category={category}
+            groups={groups}
+            totalPlaces={totalHere}
+            shownPlaces={results.length}
+            onCategory={setCategory}
+            onToggleGroup={toggleGroup}
+            onClear={clearFilters}
+            onClose={closeFilters}
+            t={t}
+          />
+        )}
 
         {zoneInfo && zoneInfo.site_count === 0 && !searching && (
           <div className="zone-empty float-panel">
