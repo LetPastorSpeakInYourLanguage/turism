@@ -3,6 +3,8 @@
 
 export const STRINGS: Record<string, Record<string, string>> = {
   "en": {
+    "brand.title": "Oromia Tourism Geoportal",
+    "brand.university": "Adama Science and Technology University",
     "footer.built_for": "Built for the Oromia Tourism Commission by Adama Science and Technology University",
     "home.all_categories": "All",
     "home.all_woredas": "All woredas",
@@ -84,6 +86,8 @@ export const STRINGS: Record<string, Record<string, string>> = {
     "home.not_on_map": "Not on the map yet"
   },
   "om": {
+    "brand.title": "Geoportaalii Tuurizimii Oromiyaa",
+    "brand.university": "Yuunivarsiitii Saayinsii fi Teeknooloojii Adamaa",
     "footer.built_for": "Komishinii Tuurizimii Oromiyaaf Yuunivarsiitii Saayinsii fi Teeknooloojii Adamaatiin kan ijaarame",
     "home.all_categories": "Hunda",
     "home.all_woredas": "Woredas hunda",
@@ -129,6 +133,8 @@ export const STRINGS: Record<string, Record<string, string>> = {
     "home.close": "Cufi"
   },
   "am": {
+    "brand.title": "የኦሮሚያ ቱሪዝም ጂኦፖርታል",
+    "brand.university": "አዳማ ሳይንስና ቴክኖሎጂ ዩኒቨርሲቲ",
     "footer.built_for": "ለኦሮሚያ ቱሪዝም ኮሚሽን በአዳማ ሳይንስና ቴክኖሎጂ ዩኒቨርሲቲ የተገነባ",
     "home.all_categories": "ሁሉም",
     "home.all_woredas": "ሁሉም ወረዳዎች",

@@ -96,7 +96,8 @@ export default async function SitePage({
 
       <header className="nav">
         <a className="nav-brand" href={`/${lang}`}>
-          Oromia Tourism
+          {t['brand.title'] ?? 'Oromia Tourism Geoportal'}
+          <small>{t['brand.university'] ?? 'Adama Science and Technology University'}</small>
         </a>
         <a href={`/${lang}`}>← {t['site.back_to_map'] ?? 'Back to the map'}</a>
       </header>

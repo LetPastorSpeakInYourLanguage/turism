@@ -333,6 +333,11 @@ export default function ExploreClient({ lang, basemap, taxonomy, strings, cards,
 
       {/* ── zone, search and filters ─────────────────────────────────── */}
       <div className="explore-top">
+        <header className="explore-brand float-panel">
+          <span className="explore-brand-title">{t('brand.title', 'Oromia Tourism Geoportal')}</span>
+          <span className="explore-brand-org">{t('brand.university', 'Adama Science and Technology University')}</span>
+        </header>
+
         <Blueprint className="search-pill float-panel">
           <ZonePicker zones={basemap.zones} zone={zone} open={zoneMenu} onOpen={setZoneMenu} onChoose={chooseZone} t={t} />
           <Glyph d={UI_GLYPHS.search} size={17} />

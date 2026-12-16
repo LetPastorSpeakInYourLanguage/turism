@@ -19,7 +19,7 @@ export const SERVICE_GROUPS: ServiceGroup[] = [
   { key: 'money', label: 'Banks', icon: 'bank', types: ['bank'] },
   { key: 'health', label: 'Health', icon: 'cross', types: ['hospital-clinic', 'pharmacy'] },
   { key: 'transport', label: 'Transport', icon: 'bus', types: ['bus-station', 'railway-station', 'parking'] },
-  { key: 'other', label: 'Police and more', icon: 'shield', types: ['police-station', 'communications', 'uncategorised'] },
+  { key: 'other', label: 'Police and more', icon: 'shield', types: ['police-station', 'communications', 'recreation', 'utilities', 'uncategorised'] },
 ];
 
 const GROUP_OF = new Map(SERVICE_GROUPS.flatMap((g) => g.types.map((t) => [t, g.key] as const)));

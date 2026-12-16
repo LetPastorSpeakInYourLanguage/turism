@@ -46,6 +46,8 @@ export const FACILITY_GLYPHS: Record<string, string> = {
   parking: 'M5 3h14v18H5zM10 17V7h3a3 3 0 010 6h-3',
   antenna: 'M12 10v11M8 21h8M8.5 6.5a5 5 0 017 0M5.5 3.5a9 9 0 0113 0M12 10a1 1 0 100-2 1 1 0 000 2z',
   'ev-charge': 'M5 20V5a1 1 0 011-1h7a1 1 0 011 1v15M4 20h11M10 7l-2 4h3l-2 4M17 8l2 2v7a2 2 0 01-4 0',
+  umbrella: 'M3 12a9 9 0 0118 0H3zM12 12v6a2 2 0 004 0',
+  bolt: 'M13 3L5 14h6l-1 7 8-11h-6z',
   other: 'M12 3a9 9 0 100 18 9 9 0 000-18',
 };
 
